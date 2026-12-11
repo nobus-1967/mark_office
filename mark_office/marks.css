@@ -1,0 +1,262 @@
+
+window {
+    background: #f8f9fa;
+    color: #202124;
+}
+
+.docs-header {
+    background: #ffffff;
+    border-bottom: 1px solid #e0e0e0;
+    padding: 4px 8px;
+}
+
+.doc-logo {
+    min-width: 24px;
+    min-height: 24px;
+    padding: 4px;
+}
+
+.doc-title {
+    font-size: 18px;
+    font-weight: 400;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 2px 6px;
+    min-width: 220px;
+}
+
+.doc-title:focus {
+    background: #f1f3f4;
+    border-radius: 4px;
+}
+
+.doc-subtitle {
+    color: #5f6368;
+    font-size: 12px;
+    margin-left: 4px;
+}
+
+.doc-status {
+    color: #5f6368;
+    font-size: 12px;
+    margin-left: 12px;
+    margin-right: 12px;
+}
+
+.docs-menubar {
+    background: #ffffff;
+    border-bottom: 1px solid #e0e0e0;
+    padding: 0 8px;
+    min-height: 30px;
+    font-family: system-ui;
+    font-size: 13px;
+}
+
+.docs-menubar *,
+.docs-menubar popover,
+.docs-menubar popover * {
+    font-family: inherit;
+}
+
+.docs-menubar popover {
+    font-family: system-ui;
+}
+
+.docs-menubar button {
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 13px;
+}
+
+.docs-menubar button:hover {
+    background: rgba(60, 64, 67, 0.08);
+}
+
+.docs-toolbar {
+    background: #ffffff;
+    border-bottom: 1px solid #dadce0;
+    padding: 4px 8px;
+}
+
+.docs-toolbar button {
+    padding: 5px;
+    border-radius: 4px;
+    min-width: 30px;
+    min-height: 30px;
+}
+
+.docs-toolbar button:hover {
+    background: rgba(60, 64, 67, 0.08);
+}
+
+.docs-toolbar button:checked,
+.docs-toolbar button.active {
+    background: rgba(26, 115, 232, 0.12);
+}
+
+.docs-toolbar button.suggested-action {
+    color: #1a73e8;
+}
+
+.docs-toolbar separator {
+    margin: 4px 6px;
+    min-width: 1px;
+    background: #dadce0;
+}
+
+.toolbar-group {
+    margin-right: 4px;
+}
+
+.toolbar-label {
+    color: #5f6368;
+    font-size: 12px;
+}
+
+.docs-combo {
+    padding: 2px 6px;
+    border-radius: 4px;
+    min-height: 30px;
+}
+
+.styles-dropdown {
+    min-width: 130px;
+}
+
+.font-dropdown {
+    min-width: 120px;
+}
+
+.zoom-dropdown {
+    min-width: 80px;
+}
+
+.size-spin {
+    min-width: 56px;
+}
+
+.size-spin button {
+    min-width: 24px;
+}
+
+.document-canvas {
+    background: #f1f3f4;
+    padding: 0;
+}
+
+.mark-office {
+    font-family: "Noto Sans Mono", ui-monospace, monospace;
+    font-size: 14pt;
+    background: #ffffff;
+    color: #1f1f1f;
+    border: 1px solid #dadce0;
+    border-radius: 2px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.06);
+    padding: 0;
+    caret-color: #1a73e8;
+}
+
+gutterrenderer.line-numbers,
+.mark-office gutterrenderer.line-numbers,
+.mark-office .line-numbers {
+    font-weight: bold;
+    min-width: 4px;
+}
+
+.mark-office text {
+    background: #ffffff;
+    color: #1f1f1f;
+}
+
+.status-bar {
+    background: #ffffff;
+    color: #5f6368;
+    font-family: system-ui;
+    font-size: 13px;
+    padding: 4px 18px;
+    border-top: 1px solid #e0e0e0;
+}
+
+.status-bar.dark {
+    background: #292a2d;
+    color: #9aa0a6;
+    border-top: 1px solid #3c4043;
+}
+
+window.dark,
+window.dark window {
+    background: #1f1f1f;
+    color: #e3e3e3;
+}
+
+window.dark .docs-header,
+window.dark .docs-menubar,
+window.dark .status-bar {
+    background: #292a2d;
+    border-color: #3c4043;
+    color: #e3e3e3;
+}
+
+window.dark .docs-toolbar {
+    background: #ffffff;
+    border-color: #dadce0;
+    color: #202124;
+}
+
+window.dark .docs-toolbar button {
+    color: #202124;
+    background: transparent;
+}
+
+window.dark .docs-toolbar button:hover {
+    background: rgba(60, 64, 67, 0.08);
+    color: #202124;
+}
+
+window.dark .docs-toolbar button:checked,
+window.dark .docs-toolbar button.active {
+    background: rgba(26, 115, 232, 0.12);
+}
+
+window.dark .docs-toolbar separator {
+    background: #dadce0;
+}
+
+window.dark .docs-toolbar .docs-combo {
+    background: #ffffff;
+    color: #202124;
+    border-color: #dadce0;
+}
+
+window.dark .docs-toolbar .toolbar-label {
+    color: #202124;
+}
+
+window.dark .doc-status,
+window.dark .doc-subtitle,
+window.dark .toolbar-label {
+    color: #9aa0a6;
+}
+
+window.dark .document-canvas {
+    background: #1f1f1f;
+}
+
+window.dark .mark-office {
+    background: #292a2d;
+    color: #e3e3e3;
+    border-color: #3c4043;
+}
+
+window.dark gutterrenderer.line-numbers,
+.mark-office gutterrenderer.line-numbers,
+.mark-office .line-numbers {
+    font-weight: bold;
+    min-width: 4px;
+}
+
+window.dark .mark-office text {
+    background: #292a2d;
+    color: #e3e3e3;
+}
