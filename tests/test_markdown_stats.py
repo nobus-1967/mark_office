@@ -116,10 +116,10 @@ class MarkdownStatsTests(unittest.TestCase):
         self.assertEqual(stats.reading_time_minutes, 0.0)
 
 
-class WordCountDialogTests(unittest.TestCase):
-    """App Word Count uses extended stats."""
+class StatisticsDialogTests(unittest.TestCase):
+    """App Statistics uses extended stats."""
 
-    def test_word_count_dialog_extended_output(self) -> None:
+    def test_statistics_dialog_extended_output(self) -> None:
         """All extended fields are shown."""
         try:
             import gi
@@ -131,7 +131,7 @@ class WordCountDialogTests(unittest.TestCase):
             from gi.repository import Adw
 
             app = Adw.Application(
-                application_id="com.github.mark_office.word_count_test"
+                application_id="com.github.mark_office.statistics_test"
             )
             app.register()
             from mark_office.window import MarkOfficeWindow
@@ -148,7 +148,7 @@ class WordCountDialogTests(unittest.TestCase):
                 win._editor.get_buffer().get_start_iter(),
             )
             with unittest.mock.patch("mark_office.window.show_message") as show:
-                win._on_word_count()
+                win._on_statistics()
             body = show.call_args.args[2]
             for field in (
                 "Words:",

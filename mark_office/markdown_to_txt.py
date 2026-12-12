@@ -15,8 +15,10 @@ Notable output rules
 * table separator rows keep `---`; alignment markers are removed;
 * normal links are kept, images keep only alt text + source;
 * generated TOC blocks are removed;
-* inline code is wrapped in square brackets;
-* language markers, header IDs, backslashes and other inline markup are removed.
+* internal `[label](#anchor)` links are reduced to their labels;
+* inline code is wrapped in angle brackets;
+* language markers, header IDs + other inline markup are removed;
+* remove one backslash per contiguous run, preserving Windows-like paths.
 """
 
 from __future__ import annotations
@@ -28,6 +30,7 @@ RULE_80 = "*" * WIDTH
 YAML_80 = "-" * WIDTH
 CODE_80 = "-" * WIDTH
 QUOTE_INDENT = "    "
+LIST_INDENT = "    "
 
 TOC_BEGIN = "[TOC: Begin]: #"
 TOC_END = "[TOC: End]: #"
@@ -56,6 +59,8 @@ _CODE_SPAN_RE = re.compile(r"`([^`\n]+)`")
 _IMAGE_RE = re.compile(r"!\[([^\]]*)\]\((.*?)(?:\s+[\"\']([^\"\']*)[\"\'])?\)")
 
 _LINK_DEST_RE = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
+_INTERNAL_LINK_RE = re.compile(r"(?<!!)\[([^\]]+)\]\(\s*#[^)]*\)")
+_WINDOWS_PATH_RE = re.compile(r"\b[a-zA-Z]:\\[^\s<>|]+")
 
 
 _INLINE_STRIP_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
@@ -98,6 +103,23 @@ def _remove_header_id_from_heading(text: str) -> str:
     return _remove_header_ids(text).rstrip()
 
 
+def _remove_first_backslash(text: str) -> str:
+    """Remove one backslash per run, preserving Windows-like drive paths."""
+    windows_paths: dict[str, str] = {}
+
+    def protect_windows_path(match: re.Match[str]) -> str:
+        """Protect a Windows-like path from backslash removal."""
+        key = f"\x00WINDOWS{len(windows_paths)}\x00"
+        windows_paths[key] = match.group(0)
+        return key
+
+    protected = _WINDOWS_PATH_RE.sub(protect_windows_path, text)
+    protected = re.sub(r"\\+", lambda match: match.group(0)[1:], protected)
+    for key, value in windows_paths.items():
+        protected = protected.replace(key, value)
+    return protected
+
+
 def _split_table_row(line: str) -> list[str]:
     """Split a simple Markdown pipe row into cells."""
     stripped = line.strip()
@@ -136,6 +158,29 @@ def _is_todo(rest: str) -> tuple[str, str]:
     return rest, ""
 
 
+def _leading_indent_width(raw_line: str) -> int:
+    """Return leading spaces + tabs measured with four-column tabs."""
+    leading = raw_line[: len(raw_line) - len(raw_line.lstrip(" \t"))]
+    return len(leading.expandtabs(4))
+
+
+def _advance_list_indent(indent: int, levels: list[int]) -> int:
+    """Update source-indent levels + return output nesting depth."""
+    if not levels:
+        levels.append(indent)
+        return 0
+    if indent > levels[-1]:
+        levels.append(indent)
+    elif indent < levels[-1]:
+        while len(levels) > 1 and indent < levels[-1]:
+            levels.pop()
+        if indent > levels[-1]:
+            levels.append(indent)
+        elif indent < levels[-1]:
+            levels[:] = [indent]
+    return len(levels) - 1
+
+
 def _strip_inline(text: str) -> str:
     """Remove inline Markdown markup while preserving visible content."""
     text = _remove_language_markers(text)
@@ -148,6 +193,7 @@ def _strip_inline(text: str) -> str:
         return key
 
     text = _CODE_SPAN_RE.sub(protect_code, text)
+    text = _INTERNAL_LINK_RE.sub(r"\1", text)
 
     def replace_image(match: re.Match[str]) -> str:
         """Convert an image to ``[alt](source)`` and discard any title."""
@@ -184,11 +230,25 @@ def _strip_inline(text: str) -> str:
         text = text.replace(key, value)
     for key, value in code_spans.items():
         value = _remove_language_markers(value)
-        value = value.replace("\\", "")
-        text = text.replace(key, f"[{value}]")
+        text = text.replace(key, f"<{value}>")
 
-    text = text.replace("\\", "")
+    text = _remove_first_backslash(text)
     return text
+
+
+def _format_table_block(lines: list[str]) -> list[str]:
+    """Reformat a Markdown table with equal-width columns + aligned borders."""
+    rows = [line.split("|")[1:-1] for line in lines]
+    ncols = max(len(row) for row in rows)
+    padded_rows = [(row + [""] * ncols)[:ncols] for row in rows]
+    widths = [
+        max(len(row[column].strip()) for row in padded_rows) for column in range(ncols)
+    ]
+    output = []
+    for row in padded_rows:
+        cells = [row[column].strip().ljust(widths[column]) for column in range(ncols)]
+        output.append("| " + " | ".join(cells) + " |")
+    return output
 
 
 def _render_table_row(line: str) -> str:
@@ -208,6 +268,19 @@ def _render_footer_row(line: str) -> str:
     """Render a table footer separator without applying inline stripping."""
     cells = _split_table_row(line)
     return "| " + " | ".join(["==="] * len(cells)) + " |"
+
+
+def _render_table_block(lines: list[str]) -> list[str]:
+    """Render + balance one contiguous Markdown table block."""
+    rendered = []
+    for line in lines:
+        if _is_alignment_row(line):
+            rendered.append(_render_alignment_row(line))
+        elif _is_footer_row(line):
+            rendered.append(_render_footer_row(line))
+        else:
+            rendered.append(_render_table_row(line))
+    return _format_table_block(rendered)
 
 
 def _render_heading(level: int, content: str) -> list[str]:
@@ -291,9 +364,12 @@ def markdown_to_txt(text: str) -> str:
             index = closing + 1
 
     remaining = _remove_toc_blocks(lines[index:])
+    remaining_index = 0
     in_code = False
+    list_indent_levels: list[int] = []
 
-    for raw_line in remaining:
+    while remaining_index < len(remaining):
+        raw_line = remaining[remaining_index]
         line = raw_line.lstrip()
         stripped = line.strip()
 
@@ -303,8 +379,9 @@ def markdown_to_txt(text: str) -> str:
                 in_code = False
             else:
                 output.append(
-                    _remove_language_markers(raw_line.lstrip()).replace("\\", "")
+                    _remove_first_backslash(_remove_language_markers(raw_line.lstrip()))
                 )
+            remaining_index += 1
             continue
 
         line = _remove_leading_language_marker(line)
@@ -313,57 +390,79 @@ def markdown_to_txt(text: str) -> str:
         if stripped.startswith("```"):
             output.append(_render_code_open(stripped[3:].strip()))
             in_code = True
+            list_indent_levels.clear()
+            remaining_index += 1
             continue
 
         if not stripped:
             output.append("")
+            remaining_index += 1
             continue
 
         comment = _COMMENT_RE.match(stripped)
         if comment:
             body = _strip_inline(comment.group(1)).strip()
             output.append(f"/* {body} */")
+            list_indent_levels.clear()
+            remaining_index += 1
             continue
 
         heading = _HEADING_RE.match(stripped)
         if heading:
             output.extend(_render_heading(len(heading.group(1)), heading.group(2)))
+            list_indent_levels.clear()
+            remaining_index += 1
             continue
 
         if _is_table_row(stripped):
-            if _is_alignment_row(stripped):
-                output.append(_render_alignment_row(stripped))
-            elif _is_footer_row(stripped):
-                output.append(_render_footer_row(stripped))
-            else:
-                output.append(_render_table_row(stripped))
+            table_lines = []
+            while remaining_index < len(remaining):
+                table_line = remaining[remaining_index].lstrip()
+                if not _is_table_row(table_line):
+                    break
+                table_lines.append(table_line)
+                remaining_index += 1
+            output.extend(_render_table_block(table_lines))
+            list_indent_levels.clear()
             continue
 
-        ordered = _ORDERED_RE.match(stripped)
+        ordered = _ORDERED_RE.match(line)
         if ordered:
             number, rest = ordered.groups()
             rest, todo = _is_todo(rest)
             rendered = _strip_inline(rest).lstrip()
-            output.append(f"{number}. {todo}{rendered}")
+            level = _advance_list_indent(
+                _leading_indent_width(raw_line), list_indent_levels
+            )
+            output.append(f"{LIST_INDENT * level}{number}. {todo}{rendered}")
+            remaining_index += 1
             continue
 
-        unordered = _UNORDERED_RE.match(stripped)
+        unordered = _UNORDERED_RE.match(line)
         if unordered:
             rest = unordered.group(1)
             rest, todo = _is_todo(rest)
             rendered = _strip_inline(rest).lstrip()
-            output.append(f"- {todo}{rendered}")
+            level = _advance_list_indent(
+                _leading_indent_width(raw_line), list_indent_levels
+            )
+            output.append(f"{LIST_INDENT * level}- {todo}{rendered}")
+            remaining_index += 1
             continue
 
         footnote_def = _FOOTNOTE_DEF_RE.match(stripped)
         if footnote_def:
             name, definition = footnote_def.groups()
             output.append(f"[{name}]: {_strip_inline(definition).lstrip()}")
+            list_indent_levels.clear()
+            remaining_index += 1
             continue
 
         definition = _DEFINITION_RE.match(stripped)
         if definition:
             output.append(f"- {_strip_inline(definition.group(1)).lstrip()}")
+            list_indent_levels.clear()
+            remaining_index += 1
             continue
 
         if stripped.startswith(">"):
@@ -374,14 +473,20 @@ def markdown_to_txt(text: str) -> str:
             rest = re.sub(r"^#{1,6}\s+", "", rest)
             rendered = _strip_inline(rest).strip()
             output.append(QUOTE_INDENT + rendered)
+            list_indent_levels.clear()
+            remaining_index += 1
             continue
 
         if _HORIZONTAL_RULE_RE.fullmatch(stripped):
             output.append(RULE_80)
+            list_indent_levels.clear()
+            remaining_index += 1
             continue
 
         rendered = _strip_inline(line).lstrip()
         output.append(rendered)
+        list_indent_levels.clear()
+        remaining_index += 1
 
     if in_code:
         output.append(CODE_80)

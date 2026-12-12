@@ -1,10 +1,10 @@
 # Mark Office
 
-![Mark Office RC1](./assets/images/mark-office-RC1.png)
+![Mark Office RC2](./assets/images/mark-office-RC2.png)
 
 Based on [`Mark Editor`](https://github.com/nobus-1967/mark_editor).
 
-`Mark Office` version **0.9.0 (2026.12)** is a local Markdown editor built with `Python 3`, `GTK4`, `libadwaita`, `GtkSourceView 5`, `WebKitGTK 6` and `markdown2html5-base`. It keeps documents as ordinary Markdown while providing a Google Docs-style document page, menu bar, toolbar, zoom, printing, word count, local HTML5 / PDF / plain-text export.
+`Mark Office` version **0.9.1 (2026.12)** is a local Markdown editor built with `Python 3`, `GTK4`, `libadwaita`, `GtkSourceView 5`, `WebKitGTK 6` and `markdown2html5-base`. It keeps documents as ordinary Markdown while providing a Google Docs-style document page, menu bar, toolbar, zoom, printing, statistics, local HTML5 / PDF / plain-text export.
 
 No cloud account, telemetry or internet connection is required for local editing and conversion. Bundled `Full Markdown Functionality Reference` ([Markdown](./assets/docs/markdown2html5-base.md) or [PDF](./assets/docs/markdown2html5-base.pdf)), `Keyboard Shortcuts Cheat Sheet` ([Markdown](./assets/docs/cheatsheet.md) or [PDF](./assets/docs/cheatsheet.pdf)) are local. `Help → Markdown Guide` opens the external [`Markdown Guide`](https://www.markdownguide.org/) resource in the default browser.
 
@@ -37,10 +37,13 @@ The main functions of the editor:
 - create new files, open and save files (including `Save As` action using a new file name) through native GTK4 file chooser dialogs, pass a file path on the command line or open it from the file manager, and automatically reload files changed externally;
 - quick view Markdown files in a built-in GTK4 / WebKit window with embedded CSS3 styles;
 - export files to other formats (HTML5 in portrait, plain text and PDF in portrait or landscape);
-- use commands from menus or shortcuts for operations;
+- use commands from menus or shortcuts for operations.
+
+New features in Mark Office (not implemented in Mark Editor):
+
 - Google Docs-style header (`Mark Office - document name`), menus, toolbar and document status;
 - `Spell Check...` — Markdown-aware checking of prose, headings, lists, blockquotes, table cells, link text, image alt and footnote text; excludes YAML Front Matter, inline / fenced code, URLs / destinations / sources / titles, HTML, hidden comments, Markdown markers, language and header IDs, footnote IDs and furigana (through Enchant and installed system / provider dictionaries);
-- `Word Count` — extended statistics;
+- `Statistics` — extended statistics;
 - `Zoom percentage` — `50%`, `75%`, `90%`, `100%`, `110%`, `125%`, `150%`, `175%`, `200%`, `300%` (other percentages supported programmatically);
 - persistent last window width & height, `Editor Font...` family & size.
 
@@ -83,7 +86,12 @@ In the following examples, it is assumed that the downloaded application is loca
 ```bash
 cd ~/mark-office
 python3 -m mark_office.main
-# or
+```
+
+To open a document directly:
+
+```bash
+cd ~/mark-office
 python3 -m mark_office.main document.md
 ```
 
@@ -99,12 +107,11 @@ python3 build_appimage.py
 
 Outputs in `dist/`:
 
-- `mark_office-0.9.0.tar.gz`
-- `mark_office-0.9.0-py3-none-any.whl`
-- `MarkOffice-0.9.0-x86_64.AppImage`
+- `mark_office-0.9.1.tar.gz`
+- `mark_office-0.9.1-py3-none-any.whl`
+- `MarkOffice-0.9.1-x86_64.AppImage`
 
-AppImage building uses the bundled `appimagetool` (or `appimagetool` on `PATH`), plus GTK4 / libadwaita / GtkSourceView / WebKitGTK runtime libraries. Run the
-AppImage with `--appimage-extract-and-run` when FUSE is unavailable.
+AppImage building uses the bundled `appimagetool` (or `appimagetool` on `PATH`), plus GTK4 / libadwaita / GtkSourceView / WebKitGTK runtime libraries. Run the AppImage with `--appimage-extract-and-run` when FUSE is unavailable.
 
 ## Layout
 
@@ -129,11 +136,11 @@ assets/              bundled help, images, test pages
 
 All original `Mark Editor` shortcuts remain unchanged. The full list is in `assets/docs/cheatsheet.md`. Added commands:
 
-| Command | Shortcut | Chosen because |
-| ------------ | ----------- | ------------------------------------------------------------------------ |
-| Print... | `Ctrl+P` | standard print shortcut; not previously used |
-| Word Count | `Ctrl+Alt+W` | `Ctrl+Shift+C` is already Todo List; `Ctrl+Shift+W` is Language Wrapping |
-| Zoom Reset | `Ctrl+0` | standard reset-zoom shortcut; not previously used |
+| Command      | Shortcut     | Chosen because                                                           |
+| ------------ | -----------  | ------------------------------------------------------------------------ |
+| Print...     | `Ctrl+P`     | standard print shortcut; not previously used                             |
+| Statistics   | `Ctrl+Alt+W` | `Ctrl+Shift+C` is already Todo List; `Ctrl+Shift+W` is Language Wrapping |
+| Zoom Reset   | `Ctrl+0`     | standard reset-zoom shortcut; not previously used                        |
 
 Zoom percentage can also be selected from the toolbar dropdown. Existing zoom shortcuts remain `Ctrl+=`, `Ctrl++`, `Ctrl+-`.
 

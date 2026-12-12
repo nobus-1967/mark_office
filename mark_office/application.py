@@ -121,7 +121,7 @@ class MarkOfficeApp(Gtk.Application):
         self._add_action("convert", lambda a, p: _w() and _w()._on_convert())
         self._add_action("quit", lambda a, p: _w() and _w()._on_quit())
         self._add_action("spell-check", lambda a, p: _w() and _w()._on_spell_check())
-        self._add_action("word-count", lambda a, p: _w() and _w()._on_word_count())
+        self._add_action("statistics", lambda a, p: _w() and _w()._on_statistics())
 
         self._add_action("undo", lambda a, p: _w() and _w()._on_undo())
         self._add_action("redo", lambda a, p: _w() and _w()._on_redo())
@@ -253,7 +253,7 @@ class MarkOfficeApp(Gtk.Application):
             ("app.convert", ["<Control>e"]),
             ("app.quit", ["<Control>q"]),
             ("app.spell-check", ["F7"]),
-            ("app.word-count", ["<Control><Alt>w"]),
+            ("app.statistics", ["<Control><Alt>w"]),
             ("app.undo", ["<Control>z"]),
             ("app.redo", ["<Control><Shift>z"]),
             ("app.cut", ["<Control>x"]),

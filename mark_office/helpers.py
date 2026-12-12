@@ -19,10 +19,8 @@ from markdown2html5_base import MarkdownToHTML
 from mark_office.constants import (
     CACHE_DIR,
     CONFIG_DIR,
-    DEFAULT_THEME,
     TEMP_MD,
     THEME_FILE,
-    THEMES,
 )
 from mark_office.markdown_to_txt import markdown_to_txt
 
@@ -47,14 +45,14 @@ def _write_config(**updates) -> None:
     with contextlib.suppress(OSError, TypeError, ValueError):
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
         data = _read_config()
+        data.pop("mode", None)
         data.update(updates)
         THEME_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
-def load_theme() -> str:
-    """Load the saved appearance mode from ~/.config/mark_office/theme.json."""
-    name = str(_read_config().get("mode", DEFAULT_THEME)).lower()
-    return name if name in THEMES else DEFAULT_THEME
+def remove_legacy_theme_mode() -> None:
+    """Remove obsolete appearance mode while preserving other settings."""
+    _write_config()
 
 
 def load_font() -> tuple[str, int]:
@@ -73,13 +71,8 @@ def load_font() -> tuple[str, int]:
     return family, size
 
 
-def save_theme(name: str) -> None:
-    """Save the current appearance mode."""
-    _write_config(mode=name)
-
-
 def save_font(family: str, size: int) -> None:
-    """Save the editor font family and size to theme.json (preserving mode)."""
+    """Save the editor font family and size to theme.json preserving other settings."""
     _write_config(font_family=family, font_size=size)
 
 

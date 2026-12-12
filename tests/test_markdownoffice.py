@@ -16,7 +16,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("GtkSource", "5")
 
-from gi.repository import GLib
+from gi.repository import GLib, Gtk
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -147,7 +147,67 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
         finally:
             win.close()
 
-    def test_print_word_count_zoom_shortcuts_and_no_conflicts(self) -> None:
+    def test_toolbar_formatting_replacements_and_icons(self) -> None:
+        """Toolbar uses Mark + Inline Code + Horizontal Rule with Adwaita icons."""
+        win = self._window()
+        try:
+            toolbar = win._build_toolbar()
+            buttons: list[Gtk.Button] = []
+
+            def collect_buttons(widget: Gtk.Widget) -> None:
+                """Collect toolbar buttons recursively."""
+                if isinstance(widget, Gtk.Button):
+                    buttons.append(widget)
+                child = widget.get_first_child()
+                while child is not None:
+                    collect_buttons(child)
+                    child = child.get_next_sibling()
+
+            collect_buttons(toolbar)
+            tooltips = [button.get_tooltip_text() or "" for button in buttons]
+            self.assertEqual(tooltips.count("Mark (Ctrl+Shift+M)"), 1)
+            self.assertEqual(tooltips.count("Inline Code (Ctrl+K)"), 1)
+            self.assertEqual(tooltips.count("Horizontal Rule (Ctrl+_)"), 1)
+            self.assertEqual(tooltips.count("Hyperlink... (Ctrl+L)"), 1)
+            self.assertNotIn("Underline (Ctrl+U)", tooltips)
+            self.assertNotIn("Strikethrough (Ctrl+D)", tooltips)
+            menu_labels = [
+                label for label, _action in _walk_menu(win._build_menubar_model())
+            ]
+            self.assertIn("Underline", menu_labels)
+            self.assertIn("Strikethrough", menu_labels)
+
+            icon_dir = APP_ROOT / "assets" / "icons"
+            icon_names = {
+                Path(getattr(button, "_mark_office_icon_file", "")).name
+                for button in buttons
+            }
+            self.assertIn("mo_mark.svg", icon_names)
+            self.assertIn("mo_inline-code.svg", icon_names)
+            self.assertIn("mo_horizontal-rule.svg", icon_names)
+            self.assertNotIn("mo_underline.svg", icon_names)
+            self.assertNotIn("mo_strikethrough.svg", icon_names)
+            for name in ("mo_mark", "mo_inline-code", "mo_horizontal-rule"):
+                icon = icon_dir / f"{name}.svg"
+                self.assertTrue(icon.is_file(), icon)
+                self.assertNotIn("<!--", icon.read_text(encoding="utf-8"))
+            self.assertFalse((icon_dir / "mo_underline.svg").exists())
+            self.assertFalse((icon_dir / "mo_strikethrough.svg").exists())
+        finally:
+            win.close()
+
+    def test_horizontal_rule_toolbar_registration_and_shortcut(self) -> None:
+        """Horizontal Rule has one toolbar command + existing `Ctrl+_` accelerator."""
+        app = MarkOfficeApp()
+        app.set_application_id("com.github.mark_office.horizontal_rule_test")
+        app.register(None)
+        app._setup_shortcuts()
+        self.assertIn("horizontal-rule", app.list_actions())
+        self.assertIn(
+            "<Control>underscore", app.get_accels_for_action("app.horizontal-rule")
+        )
+
+    def test_print_statistics_zoom_shortcuts_and_no_conflicts(self) -> None:
         """Added accelerators are allocated and don't conflict."""
         app = MarkOfficeApp()
         app.set_application_id("com.github.mark_office.shortcuts_test")
@@ -162,7 +222,7 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
             }
 
         self.assertIn("<Control>p", accels("print"))
-        self.assertIn("<Control><Alt>w", accels("word-count"))
+        self.assertIn("<Control><Alt>w", accels("statistics"))
         self.assertIn("<Control>0", accels("zoom-reset"))
 
         original = {
@@ -209,14 +269,18 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
         self.assertEqual(conflicts, {})
 
     def test_menu_contains_mark_editor6_plus_added_commands(self) -> None:
-        """Menus expose supported mark_editor6 commands + print/word-count/zoom."""
+        """Menus expose supported mark_editor6 commands + print/statistics/zoom."""
         win = self._window()
         try:
             items = _walk_menu(win._build_menubar_model())
             actions = {action for _label, action in items if action.startswith("app.")}
             print_menu = {label for label, action in items if action == "app.print"}
+            statistics_menu = {
+                label for label, action in items if action == "app.statistics"
+            }
             self.assertEqual(print_menu, {"Print..."})
-            self.assertIn("app.word-count", actions)
+            self.assertEqual(statistics_menu, {"Statistics"})
+            self.assertNotIn("Word Count", {label for label, _action in items})
             self.assertIn("app.zoom-reset", actions)
 
             self.assertNotIn("app.color", actions)
@@ -481,13 +545,14 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
         finally:
             win.close()
 
-    def test_word_count(self) -> None:
-        """Word count reports words, characters, lines and paragraphs."""
+    def test_statistics(self) -> None:
+        """Statistics reports words, characters, lines and paragraphs."""
         win = self._window()
         try:
             win._editor.set_text("Hello world.\n\nSecond paragraph here.")
             with unittest.mock.patch("mark_office.window.show_message") as show:
-                win._on_word_count()
+                win._on_statistics()
+            self.assertEqual(show.call_args.args[1], "Statistics")
             body = show.call_args.args[2]
             self.assertRegex(body, r"Words: 5")
             self.assertRegex(body, r"Characters: 36")

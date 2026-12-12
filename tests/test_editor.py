@@ -1,4 +1,4 @@
-"""Tests for Mark Office 0.9.0 (GTK4)."""
+"""Tests for Mark Office 0.9.1 (GTK4)."""
 
 import os
 import re
@@ -15,7 +15,6 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from mark_office.constants import (
     APP_NAME,
     CONVERT_FORMATS,
-    DEFAULT_THEME,
     RELEASE,
     THEMES,
     VERSION,
@@ -30,15 +29,14 @@ from mark_office.helpers import (
     ensure_cache_dir,
     get_converter,
     load_font,
-    load_theme,
     load_window_size,
     md_to_html,
     md_to_pdf,
     md_to_plain,
     regenerate_toc,
+    remove_legacy_theme_mode,
     remove_toc,
     save_font,
-    save_theme,
     save_window_size,
 )
 from mark_office.window import _file_signature, conversion_settings
@@ -79,16 +77,15 @@ class TestAppMetadata(unittest.TestCase):
 
     def test_version(self):
         """VERSION matches the current release."""
-        self.assertEqual(VERSION, "0.9.0")
+        self.assertEqual(VERSION, "0.9.1")
 
     def test_release(self):
-        """RELEASE reports the bundled `0.9.0 (2026.12)` release."""
+        """RELEASE reports the bundled `0.9.1 (2026.12)` release."""
         self.assertEqual(RELEASE, "2026.12")
 
     def test_themes(self):
         """Theme defaults are light; no Toggle Theme command is registered."""
         self.assertIn("light", THEMES)
-        self.assertEqual(DEFAULT_THEME, "light")
 
 
 class TestConvertFormats(unittest.TestCase):
@@ -133,16 +130,30 @@ class TestFontStorage(_IsolatedConfigMixin, unittest.TestCase):
 
 
 class TestThemeStorage(_IsolatedConfigMixin, unittest.TestCase):
-    """Verify the light/dark theme persistence."""
+    """Verify obsolete appearance mode removal + fixed-light settings."""
 
-    def test_save_and_load_theme(self):
-        """Saved theme mode round-trips through theme.json."""
-        save_theme("dark")
-        self.assertEqual(load_theme(), "dark")
+    def test_legacy_mode_is_removed(self):
+        """Legacy `mode` is removed without discarding other settings."""
+        import json
 
-    def test_load_default_when_missing(self):
-        """A missing theme file yields the default (light) theme."""
-        self.assertEqual(load_theme(), DEFAULT_THEME)
+        import mark_office.helpers as mh
+
+        mh.CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        mh.THEME_FILE.write_text(
+            json.dumps(
+                {
+                    "mode": "dark",
+                    "window_width": 1234,
+                    "font_family": "Monospace",
+                }
+            ),
+            encoding="utf-8",
+        )
+        remove_legacy_theme_mode()
+        data = mh._read_config()
+        self.assertNotIn("mode", data)
+        self.assertEqual(data["window_width"], 1234)
+        self.assertEqual(data["font_family"], "Monospace")
 
 
 class TestWindowSizeStorage(_IsolatedConfigMixin, unittest.TestCase):
@@ -153,16 +164,15 @@ class TestWindowSizeStorage(_IsolatedConfigMixin, unittest.TestCase):
         self.assertEqual(load_window_size(), (1100, 700))
 
     def test_roundtrip_preserves_font_and_other_settings(self):
-        """Window size + font family/size + mode share theme.json safely."""
+        """Window size + font family/size share theme.json safely."""
         import mark_office.helpers as mh
 
-        save_theme("light")
         save_font("Monospace", 18)
         save_window_size(1234, 789)
         self.assertEqual(load_window_size(), (1234, 789))
         self.assertEqual(load_font(), ("Monospace", 18))
         data = mh._read_config()
-        self.assertEqual(data["mode"], "light")
+        self.assertNotIn("mode", data)
         self.assertEqual(data["font_family"], "Monospace")
         self.assertEqual(data["font_size"], 18)
         self.assertEqual(data["window_width"], 1234)

@@ -38,7 +38,7 @@ def _left_gutter_width(view: GtkSource.View) -> int:
     renderer = view.get_gutter(Gtk.TextWindowType.LEFT).get_first_child()
     if renderer is None:
         return 0
-    return int(renderer.get_allocated_width())
+    return int(renderer.get_width())
 
 
 def _x_column81_x(view: GtkSource.View) -> float:

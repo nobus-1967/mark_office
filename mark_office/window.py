@@ -68,15 +68,15 @@ from mark_office.helpers import (
     md_to_html,
     md_to_pdf,
     regenerate_toc,
+    remove_legacy_theme_mode,
     remove_toc,
     resource_path,
     save_font,
     save_temp_html,
     save_temp_md,
-    save_theme,
     save_window_size,
 )
-from mark_office.markdown_to_txt import markdown_to_txt
+from mark_office.markdown_to_txt import _format_table_block, markdown_to_txt
 from mark_office.viewer import QuickViewWindow
 
 
@@ -174,23 +174,6 @@ def _make_md_filters() -> Gio.ListStore:
     all_filter.set_name("All files")
     all_filter.add_pattern("*")
     return _make_filter_store(md_filter, all_filter)
-
-
-def _format_table_block(lines: list[str]) -> list[str]:
-    """Reformat Markdown table *lines* with equal-width columns.
-
-    Every row (header, separator and footer) is padded so that all columns
-    share the same width and the right border is aligned.
-    """
-    rows = [line.split("|")[1:-1] for line in lines]
-    ncols = max(len(r) for r in rows)
-    widths = [max(len(r[c].strip()) for r in rows) for c in range(ncols)]
-    out = []
-    for r in rows:
-        r = (r + [""] * ncols)[:ncols]
-        cells = [r[c].strip().ljust(widths[c]) for c in range(ncols)]
-        out.append("| " + " | ".join(cells) + " |")
-    return out
 
 
 def _file_signature(path: Path) -> tuple[int, int]:
@@ -388,15 +371,9 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
             group(
                 self._toolbar_button("bold", "Bold (Ctrl+B)", self._on_bold),
                 self._toolbar_button("italic", "Italic (Ctrl+I)", self._on_italic),
+                self._toolbar_button("mark", "Mark (Ctrl+Shift+M)", self._on_mark),
                 self._toolbar_button(
-                    "underline",
-                    "Underline (Ctrl+U)",
-                    self._on_underline,
-                ),
-                self._toolbar_button(
-                    "strikethrough",
-                    "Strikethrough (Ctrl+D)",
-                    self._on_strikethrough,
+                    "inline-code", "Inline Code (Ctrl+K)", self._on_inline_code
                 ),
             )
         )
@@ -404,9 +381,13 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
 
         bar.append(
             group(
-                self._toolbar_button("mark", "Mark (Ctrl+Shift+M)", self._on_mark),
                 self._toolbar_button(
                     "hyperlink", "Hyperlink... (Ctrl+L)", self._on_hyperlink
+                ),
+                self._toolbar_button(
+                    "horizontal-rule",
+                    "Horizontal Rule (Ctrl+_)",
+                    self._on_horizontal_rule,
                 ),
             )
         )
@@ -596,7 +577,7 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
 
         tools_menu = Gio.Menu()
         tools_menu.append("Spell Check...", "app.spell-check")
-        tools_menu.append("Word Count", "app.word-count")
+        tools_menu.append("Statistics", "app.statistics")
         menubar.append_submenu("Tools", tools_menu)
 
         help_menu = Gio.Menu()
@@ -640,7 +621,7 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
             doc_title.set_text(f"{APP_NAME} - {name}")
 
     def _update_status(self) -> None:
-        """Update the status-bar label with cursor position and word count."""
+        """Update the status-bar label with cursor position and statistics."""
         cursor = self._editor.get_cursor_iter()
         line = cursor.get_line() + 1
         col = cursor.get_line_offset() + 1
@@ -838,7 +819,7 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
         dialog = SpellCheckDialog(self._editor, default_checker())
         dialog.present(self)
 
-    def _on_word_count(self) -> None:
+    def _on_statistics(self) -> None:
         """Show extended document statistics (Google Docs style)."""
         from mark_office.markdown_stats import markdown_stats
 
@@ -872,7 +853,7 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
             f"Footnote definitions: {stats.footnote_definitions}",
             f"Reading time: {reading_time}",
         ]
-        show_message(self, "Word count", "\n".join(rows))
+        show_message(self, "Statistics", "\n".join(rows))
 
     def _on_convert(self) -> None:
         """Show the format chooser then a file dialog for export."""
@@ -1723,7 +1704,7 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
             self.remove_css_class("dark")
         self._theme_mode = name
         self._editor.set_mode(name)
-        save_theme(name)
+        remove_legacy_theme_mode()
 
     def _apply_editor_font(self) -> None:
         """Apply saved font size scaled by current zoom percentage."""

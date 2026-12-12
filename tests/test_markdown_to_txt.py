@@ -96,7 +96,7 @@ class MarkdownToTxtRequirements(unittest.TestCase):
     def test_03b_all_heading_underlines_match_markdown_stripped_titles(self) -> None:
         """H1 `=`, H2-H6 `-`; lengths match titles after Markdown removal."""
         source = "**Bold** *italic* `code` ~~strike~~ ==mark== ^^underline^^ {#id}"
-        expected_title = "Bold italic [code] strike mark underline"
+        expected_title = "Bold italic <code> strike mark underline"
         for level in range(1, 7):
             with self.subTest(level=level):
                 output = markdown_to_txt(f"{'#' * level} {source}").splitlines()
@@ -140,18 +140,89 @@ class MarkdownToTxtRequirements(unittest.TestCase):
         self.assertNotIn("+ plus", lines)
         self.assertNotIn(": Definition 1", lines)
 
+    def test_04b_nested_lists_use_four_spaces_per_child_level(self) -> None:
+        """Ordered + unordered children are indented one tab per level from parents."""
+        output = markdown_to_txt(
+            "- parent\n"
+            "    - child\n"
+            "        - grandchild\n"
+            "    - sibling\n"
+            "- next\n\n"
+            "1. parent\n"
+            "\t2. child\n"
+            "\t\t3. grandchild\n"
+            "\t4. sibling\n"
+            "5. next\n\n"
+            "- [ ] parent\n"
+            "  - [x] child\n"
+            "      - [ ] grandchild"
+        ).splitlines()
+        separator = output.index("") if "" in output else len(output)
+        self.assertEqual(
+            output[:separator],
+            [
+                "- parent",
+                "    - child",
+                "        - grandchild",
+                "    - sibling",
+                "- next",
+            ],
+        )
+        ordered_start = separator + 1
+        ordered_end = (
+            output.index("", ordered_start)
+            if "" in output[ordered_start:]
+            else len(output)
+        )
+        self.assertEqual(
+            output[ordered_start:ordered_end],
+            [
+                "1. parent",
+                "    2. child",
+                "        3. grandchild",
+                "    4. sibling",
+                "5. next",
+            ],
+        )
+        self.assertEqual(
+            output[ordered_end + 1 :],
+            ["- [ ] parent", "    - [x] child", "        - [ ] grandchild"],
+        )
+
     def test_05_table_alignment_row_becomes_plain_separator(self) -> None:
         """`:---`, `:---:`, `---:`, `---` -> plain `---`, cells preserved."""
         output = markdown_to_txt(
             "| A | B | C |\n| :--- | :---: | ---: |\n| x | y | z |"
         )
         lines = output.splitlines()
-        self.assertEqual(lines[0], "| A | B | C |")
+        self.assertEqual(lines[0], "| A   | B   | C   |")
         self.assertEqual(lines[1], "| --- | --- | --- |")
-        self.assertEqual(lines[2], "| x | y | z |")
+        self.assertEqual(lines[2], "| x   | y   | z   |")
         self.assertNotIn(":---", output)
         self.assertNotIn(":---:", output)
         self.assertNotIn("---:", output)
+
+    def test_05c_tables_are_balanced_after_clearing(self) -> None:
+        """Contiguous tables receive Balance Table column padding + border alignment."""
+        source = "| a | bbb |\n| --- | --- |\n| x | y |"
+        output = markdown_to_txt(source).splitlines()
+        self.assertEqual(
+            output,
+            ["| a   | bbb |", "| --- | --- |", "| x   | y   |"],
+        )
+        self.assertEqual(len({len(line) for line in output}), 1)
+        padded_source = (
+            "| Name | Age |\n"
+            "| --- | --- |\n"
+            "| Alice | 30 |\n"
+            "| Bob | 25 |\n"
+            "| X | 1 |\n"
+            "| TooMany |"
+        )
+        padded_output = markdown_to_txt(padded_source).splitlines()
+        self.assertEqual(len({len(line) for line in padded_output}), 1)
+        separator_cells = padded_output[1].strip("|").split("|")
+        self.assertTrue(all(cell.strip() == "---" for cell in separator_cells))
 
     def test_05a_explicit_table_alignment_example(self) -> None:
         """`| :--- | :---: | ---: |` -> `| --- | --- | --- |`."""
@@ -166,7 +237,7 @@ class MarkdownToTxtRequirements(unittest.TestCase):
         self.assertIn("| === | === |", output.splitlines())
         self.assertNotIn("| == | = |", output)
 
-    def test_06_all_inline_markup_removed_and_inline_code_square_brackets(self) -> None:
+    def test_06_all_inline_markup_removed_and_inline_code_angle_brackets(self) -> None:
         """Bold/italic/underline/strike/sub/sup/mark/code etc. are stripped."""
         source = (
             "***bold italic*** **bold** __bold__ *italic* _italic_ "
@@ -177,9 +248,10 @@ class MarkdownToTxtRequirements(unittest.TestCase):
         self.assertEqual(
             output,
             "bold italic bold bold italic italic underline strikethrough "
-            "subscript superscript highlight [inline code] html underline x",
+            "subscript superscript highlight <inline code> html underline x",
         )
-        self.assertIn("[inline code]", output)
+        self.assertIn("<inline code>", output)
+        self.assertNotIn("[inline code]", output)
         self.assertNotIn("**", output)
         self.assertNotIn("__", output)
         self.assertNotIn("^^", output)
@@ -215,6 +287,37 @@ class MarkdownToTxtRequirements(unittest.TestCase):
         self.assertIn("A\n-", output)
         self.assertIn("B\n-", output)
         self.assertIn("Body", output)
+
+    def test_07c_internal_anchor_links_are_reduced_to_labels(self) -> None:
+        """Remove internal `(#anchor)` links without affecting other links + images."""
+        output = markdown_to_txt(
+            "# Title (#others)\n\n"
+            "[Link](#others)\n"
+            "[**Bold** + `x`](#anchor)\n"
+            '[Titled](#anchor "Title")\n'
+            "[Empty](#)\n\n"
+            "[Web](https://example.com/#fragment)\n"
+            "[Local](other.md#anchor)\n"
+            "[Absolute](/#anchor)\n\n"
+            "![Image](#image)\n\n"
+            "`[Code](#nope)`\n\n"
+            "```\n[Code block](#nope)\n```"
+        )
+        lines = output.splitlines()
+        self.assertIn("Title", lines)
+        self.assertNotIn("(#others)", output)
+        self.assertIn("Link", lines)
+        self.assertIn("Bold + <x>", lines)
+        self.assertIn("Titled", lines)
+        self.assertIn("Empty", lines)
+        self.assertNotIn("[Link](#others)", output)
+        self.assertNotIn("[**Bold** + `x`](#anchor)", output)
+        self.assertIn("[Web](https://example.com/#fragment)", lines)
+        self.assertIn("[Local](other.md#anchor)", lines)
+        self.assertIn("[Absolute](/#anchor)", lines)
+        self.assertIn("[Image](#image)", lines)
+        self.assertIn("<[Code](#nope)>", lines)
+        self.assertIn("[Code block](#nope)", lines)
 
     def test_08_normal_links_are_unchanged(self) -> None:
         """``[Markdown Guide](https://www.markdownguide.org/)`` is preserved."""
@@ -381,13 +484,43 @@ class MarkdownToTxtRequirements(unittest.TestCase):
             "[Alt](image.png)",
         )
 
-    def test_16_single_backslashes_removed(self) -> None:
-        """Single backslash characters are removed."""
-        output = markdown_to_txt(r"a\b\*c\_d\{e\} \\ end").strip()
-        self.assertNotIn("\\", output)
-        self.assertEqual(output, "ab*c_d{e}  end")
-        output = markdown_to_txt("```\na\\b\n```")
-        self.assertNotIn("\\", output)
+    def test_16_first_backslash_per_contiguous_run_removed(self) -> None:
+        """Remove one backslash per run; preserve remaining backslashes."""
+        cases = (
+            (r"a\b", "ab"),
+            (r"a\\b", r"a\b"),
+            (r"a\\\b", r"a\\b"),
+            (r"a\\\\b", r"a\\\b"),
+            (r"a\*c\_d\{e\}", "a*c_d{e}"),
+        )
+        for source, expected in cases:
+            with self.subTest(source=source):
+                self.assertEqual(markdown_to_txt(source).strip(), expected)
+                self.assertEqual(
+                    markdown_to_txt(f"`{source}`").strip(), f"<{expected}>"
+                )
+                fenced = markdown_to_txt(f"```\n{source}\n```").splitlines()
+                self.assertEqual(fenced[1], expected)
+
+    def test_16b_windows_like_paths_are_preserved(self) -> None:
+        """Windows drive paths keep every backslash in Markdown→TXT."""
+        for drive in ("A", "C", "D"):
+            source = rf"{drive}:\Users\Имя\file.txt"
+            with self.subTest(drive=drive):
+                self.assertEqual(markdown_to_txt(source).strip(), source)
+                self.assertEqual(markdown_to_txt(f"`{source}`").strip(), f"<{source}>")
+                fenced = markdown_to_txt(f"```\n{source}\n```").splitlines()
+                self.assertEqual(fenced[1], source)
+
+    def test_16c_markdown_to_html5_is_unchanged_for_windows_paths(self) -> None:
+        """Markdown→HTML5 preserves Windows-like paths; no HTML5 code changed."""
+        from mark_office.helpers import md_to_html
+
+        for drive in ("A", "C", "D"):
+            source = rf"{drive}:\Users\Имя\file.txt"
+            rendered_html = md_to_html(source)
+            self.assertIn(source, rendered_html)
+            self.assertNotIn("\x00WINDOWS", rendered_html)
 
 
 class IntegrationTests(unittest.TestCase):
@@ -412,7 +545,7 @@ class IntegrationTests(unittest.TestCase):
             output = target.read_text(encoding="utf-8")
             self.assertEqual(output, markdown_to_txt("# Hello {#id}\n\n**world** `x`"))
             self.assertIn("Hello\n=====", output)
-            self.assertIn("world [x]", output)
+            self.assertIn("world <x>", output)
             self.assertNotIn("**", output)
             self.assertNotIn("{#id}", output)
 

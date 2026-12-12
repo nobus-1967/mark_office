@@ -108,4 +108,4 @@
 | Command/Dialog...  | Shortcut           |
 | :---               | :---:              |
 | *Spell Check...*   | `F7`               |
-| *Word Count*       | `Ctrl+Alt+W`       |
+| *Statistics*       | `Ctrl+Alt+W`       |
