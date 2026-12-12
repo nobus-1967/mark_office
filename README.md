@@ -1,59 +1,65 @@
 # Mark Office
 
-![Mark Office RC2](./assets/images/mark-office-RC2.png)
+![Mark Office RC3](./assets/images/mark-office-RC3.png)
 
 Based on [`Mark Editor`](https://github.com/nobus-1967/mark_editor).
 
-`Mark Office` version **0.9.1 (2026.12)** is a local Markdown editor built with `Python 3`, `GTK4`, `libadwaita`, `GtkSourceView 5`, `WebKitGTK 6` and `markdown2html5-base`. It keeps documents as ordinary Markdown while providing a Google Docs-style document page, menu bar, toolbar, zoom, printing, statistics, local HTML5 / PDF / plain-text export.
+`Mark Office` version **0.9.9 (2026.12)** is a local Markdown editor built with `Python 3`, `GTK4`, `libadwaita`, `GtkSourceView 5` and `WebKitGTK 6`. It keeps documents as ordinary Markdown while providing a Google Docs-style document page, menu bar and toolbar, plus zoom, printing, statistics and local HTML5 / PDF / plain-text export.
 
-No cloud account, telemetry or internet connection is required for local editing and conversion. Bundled `Full Markdown Functionality Reference` ([Markdown](./assets/docs/markdown2html5-base.md) or [PDF](./assets/docs/markdown2html5-base.pdf)), `Keyboard Shortcuts Cheat Sheet` ([Markdown](./assets/docs/cheatsheet.md) or [PDF](./assets/docs/cheatsheet.pdf)) are local. `Help → Markdown Guide` opens the external [`Markdown Guide`](https://www.markdownguide.org/) resource in the default browser.
+No cloud account, telemetry, or internet connection is required for local editing and conversion. The bundled `Full Markdown Functionality Reference` ([Markdown](./assets/docs/markdown-to-html5.md) or [PDF](./assets/docs/markdown-to-html5.pdf)) and `Keyboard Shortcuts Cheat Sheet` ([Markdown](./assets/docs/cheatsheet.md) or [PDF](./assets/docs/cheatsheet.pdf)) are available locally. `Help → Markdown Guide` opens the external [`Markdown Guide`](https://www.markdownguide.org/) resource in the default browser.
 
 ## Features
 
-The main functions of the editor:
+Main features:
 
-- Supports standard Markdown, GFM extensions, smart typography, table footers, hidden comments, language markers, ruby annotations for phonetic guides and other add-ons.
+- support standard Markdown, GFM extensions, smart typography, table footers, hidden comments, language markers, ruby annotations for phonetic guides, and other add-ons;
 - select all text;
-- edit (cut / copy / paste);
-- delete lines (blocks of text);
-- undo / redo operations;
+- edit text (cut / copy / paste);
+- delete lines or blocks of text;
+- undo and redo operations;
 - find and replace text;
 - format text (bold, italic, underline, strikethrough, subscript, superscript, inline code, marked text);
-- add links and footnotes;
+- insert links and footnotes;
 - insert header IDs and add, generate, regenerate or remove a table of contents (TOC);
 - label parts of text as headings, paragraphs, ordered or unordered lists, blockquotes, comments, etc.;
 - add task lists (checkboxes);
-- add fenced code blocks;
-- add tables with footers and cell alignment;
-- add links to images;
-- add horizontal rules;
-- add language markers (from a drop-down list of common tags or a custom BCP 47 tag);
+- insert fenced code blocks;
+- insert tables with footers and cell alignment;
+- insert images;
+- insert horizontal rules;
+- insert language markers (from a drop-down list of common tags or a custom BCP 47 tag);
 - insert ruby annotations (furigana in Japanese texts);
 - insert comments (hidden in HTML5 / PDF output);
-- define YAML Front Matter tags;
+- define YAML Front Matter fields;
 - clear formatting;
-- add emoji;
-- do some typographic replacements;
-- create new files, open and save files (including `Save As` action using a new file name) through native GTK4 file chooser dialogs, pass a file path on the command line or open it from the file manager, and automatically reload files changed externally;
-- quick view Markdown files in a built-in GTK4 / WebKit window with embedded CSS3 styles;
-- export files to other formats (HTML5 in portrait, plain text and PDF in portrait or landscape);
-- use commands from menus or shortcuts for operations.
+- insert emoji;
+- apply typographic replacements;
+- create new files and open or save files through native GTK4 file chooser dialogs (including `Save As` with a new file name);
+- open a file path from the command line or the file manager, and automatically reload files changed externally;
+- quickly preview Markdown files in a built-in GTK4 / WebKit window with embedded CSS3 styles;
+- export files to other formats (HTML5 in portrait, plain text, and PDF in portrait or landscape);
+- use menu commands and keyboard shortcuts.
 
-New features in Mark Office (not implemented in Mark Editor):
+New features in Mark Office (not available in Mark Editor):
 
-- Google Docs-style header (`Mark Office - document name`), menus, toolbar and document status;
-- `Spell Check...` — Markdown-aware checking of prose, headings, lists, blockquotes, table cells, link text, image alt and footnote text; excludes YAML Front Matter, inline / fenced code, URLs / destinations / sources / titles, HTML, hidden comments, Markdown markers, language and header IDs, footnote IDs and furigana (through Enchant and installed system / provider dictionaries);
-- `Statistics` — extended statistics;
+- Google Docs-style header (`Mark Office - document name`), menus, toolbar, and document status;
+- `Spell Check...` — Markdown-aware checking of prose, headings, lists, blockquotes, table cells, link text, image alt text, and footnote text; excludes YAML Front Matter, inline / fenced code, URLs / destinations / sources / titles, HTML, hidden comments, Markdown markers, language markers and header IDs, footnote IDs, and furigana (through Enchant and installed system / provider dictionaries);
+- `Statistics` — extended document statistics;
 - `Zoom percentage` — `50%`, `75%`, `90%`, `100%`, `110%`, `125%`, `150%`, `175%`, `200%`, `300%` (other percentages supported programmatically);
-- persistent last window width & height, `Editor Font...` family & size.
+- persist the last window width and height, plus the `Editor Font...` family and size;
+- built-in `mark_office.markdown_to_html5` converter with embedded CSS3 and no external Markdown library.
 
 ## Requirements
 
 - Python >= 3.10
 - GTK 4 (>= 4.12); libadwaita 1; GtkSourceView 5; WebKitGTK 6.0
 - PyGObject >= 3.50
-- [markdown2html5-base](https://github.com/nobus-1967/markdown2html5-base) >= 1.1.0
 - Chromium in headless mode for PDF export
+- Fonts:
+  - Noto Sans, Noto Serif, Noto Sans Mono, Noto CJK (JP / SC / TC / HK / KR), and Noto Color Emoji
+  - Liberation Sans, Liberation Serif, and Liberation Mono
+  - Symbola
+  - other fonts supported by `fontconfig`; see [Font Stacks Documentation](https://github.com/nobus-1967/fonts-stack-cjk) for alternatives
 - Optional `Spell Check` runtime:
   - libspelling 1 + GI typelib `Spelling-1`
   - Enchant + backend provider, e.g. `enchant_hunspell.so`
@@ -75,13 +81,13 @@ Currently installed Hunspell dictionaries are in `/usr/share/hunspell`. You need
 /usr/share/hunspell/ko_KR.aff   /usr/share/hunspell/ko_KR.dic
 ```
 
-Obtain original `.aff` + `.dic` sources, for example [upstream](https://chromium.googlesource.com/chromium/deps/hunspell_dictionaries), or install a matching Hunspell dictionary. Chromium `.bdic` files are not read by Enchant / Hunspell.
+Obtain the original `.aff` + `.dic` sources (for example, from [upstream](https://chromium.googlesource.com/chromium/deps/hunspell_dictionaries)) or install a matching Hunspell dictionary. Chromium `.bdic` files are not read by Enchant / Hunspell.
 
-System dictionaries in `/usr/share/hunspell` work. Additional dictionaries can be placed in `~/.config/enchant/hunspell/` or `$ENCHANT_CONFIG_DIR/hunspell/`; `/usr/share/myspell`, `/usr/share/myspell/dicts` and provider-specific system/user directories are also checked. Language tags use Enchant / Hunspell form `en_US`, `ru_RU`, `uk_UA`, `de_DE`, `fr_FR`, `en_GB`, not Chromium `en-US`. Use `Set Language` in `Spell Check`.
+System dictionaries in `/usr/share/hunspell` work. Additional dictionaries can be placed in `~/.config/enchant/hunspell/` or `$ENCHANT_CONFIG_DIR/hunspell/`; `/usr/share/myspell`, `/usr/share/myspell/dicts`, and provider-specific system/user directories are also checked. Language tags use the Enchant / Hunspell form `en_US`, `ru_RU`, `uk_UA`, `de_DE`, `fr_FR`, `en_GB`, not the Chromium `en-US` form. Use `Set Language` in `Spell Check`.
 
 ## Run locally
 
-In the following examples, it is assumed that the downloaded application is located in the `~/mark-office` folder.
+The following examples assume that the application is located in the `~/mark-office` folder.
 
 ```bash
 cd ~/mark-office
@@ -105,13 +111,13 @@ python3 -m build --sdist --wheel --no-isolation --outdir dist
 python3 build_appimage.py
 ```
 
-Outputs in `dist/`:
+Outputs are written to `dist/`:
 
-- `mark_office-0.9.1.tar.gz`
-- `mark_office-0.9.1-py3-none-any.whl`
-- `MarkOffice-0.9.1-x86_64.AppImage`
+- `mark_office-0.9.9.tar.gz`
+- `mark_office-0.9.9-py3-none-any.whl`
+- `MarkOffice-0.9.9-x86_64.AppImage`
 
-AppImage building uses the bundled `appimagetool` (or `appimagetool` on `PATH`), plus GTK4 / libadwaita / GtkSourceView / WebKitGTK runtime libraries. Run the AppImage with `--appimage-extract-and-run` when FUSE is unavailable.
+Building the AppImage uses the bundled `appimagetool` (or `appimagetool` on `PATH`), plus GTK4 / libadwaita / GtkSourceView / WebKitGTK runtime libraries. Run the AppImage with `--appimage-extract-and-run` when FUSE is unavailable.
 
 ## Layout
 
@@ -136,11 +142,11 @@ assets/              bundled help, images, test pages
 
 All original `Mark Editor` shortcuts remain unchanged. The full list is in `assets/docs/cheatsheet.md`. Added commands:
 
-| Command      | Shortcut     | Chosen because                                                           |
-| ------------ | -----------  | ------------------------------------------------------------------------ |
-| Print...     | `Ctrl+P`     | standard print shortcut; not previously used                             |
-| Statistics   | `Ctrl+Alt+W` | `Ctrl+Shift+C` is already Todo List; `Ctrl+Shift+W` is Language Wrapping |
-| Zoom Reset   | `Ctrl+0`     | standard reset-zoom shortcut; not previously used                        |
+| Command      | Shortcut     | Chosen because                                                              |
+| ------------ | ------------ | --------------------------------------------------------------------------- |
+| Print...     | `Ctrl+P`     | standard print shortcut; not previously used                                |
+| Statistics   | `Ctrl+Alt+W` | `Ctrl+Shift+C` is used by Todo List; `Ctrl+Shift+W` is used by Language Wrapping |
+| Zoom Reset   | `Ctrl+0`     | standard shortcut for resetting zoom; not previously used                   |
 
 Zoom percentage can also be selected from the toolbar dropdown. Existing zoom shortcuts remain `Ctrl+=`, `Ctrl++`, `Ctrl+-`.
 
@@ -149,15 +155,15 @@ Zoom percentage can also be selected from the toolbar dropdown. Existing zoom sh
 - Config: `~/.config/mark_office/theme.json`
 - Cache: `~/.cache/mark_office/`
 - Unsaved documents: `~/.cache/mark_office/Temp.md`
-- Temporary `~*.md` / `~*.html` files are removed when documents / windows close.
+- Temporary `~*.md` / `~*.html` files, or `Temp.md` / `Temp.html` in the cache for read-only locations, are removed when documents or windows are closed.
 
 ## Icons
 
-Interface icons are taken from `Adwaita Icon Theme` ([upstream `51.0`](https://gitlab.gnome.org/GNOME/adwaita-icon-theme)), licenses are in `assets/icon-licenses/adwaita/`. Thirty-four command-named bundled SVGs use `mo_<name>.svg` pattern, live in `assets/icons/`; no system icon-theme copy is required. Toolbar buttons load their bundled SVG directly when available, avoiding name conflicts in Breeze / Papirus / Adwaita.
+Interface icons are taken from `Adwaita Icon Theme` ([upstream `51.0`](https://gitlab.gnome.org/GNOME/adwaita-icon-theme)); licenses are in `assets/icon-licenses/adwaita/`. Thirty-four command-named bundled SVGs use the `mo_<name>.svg` pattern and live in `assets/icons/`; no system icon-theme copy is required. Toolbar buttons load their bundled SVG directly when available, avoiding name conflicts in Breeze / Papirus / Adwaita.
 
 ## How It Works
 
-See `Test_Page` in [Markdown](./assets/test_page/Test_Page.md), [HTML5](./assets/test_page/Test_Page.html), [PDF (portrait)](./assets/test_page/Test_Page.pdf) and [PDF (landscape)](./assets/test_page/Test_Page_Landscape.pdf), [TXT](./assets/test_page/Test_Page.txt).
+See the `Test_Page` example in [Markdown](./assets/test_page/Test_Page.md), [HTML5](./assets/test_page/Test_Page.html), [PDF (portrait)](./assets/test_page/Test_Page.pdf), [PDF (landscape)](./assets/test_page/Test_Page_Landscape.pdf), and [TXT](./assets/test_page/Test_Page.txt).
 
 ## License
 

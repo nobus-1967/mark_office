@@ -2,8 +2,8 @@
 
 Builds the menubar and hamburger menus, hosts the editor and the status bar,
 handles all document lifecycle (new/open/reopen/save/convert/quick view),
-edit and formatting operations, theme/font persistence, the table-of-contents
-generator, and the quick-view windows.
+edit and formatting operations, font and settings persistence, the
+table-of-contents generator, and the quick-view windows.
 """
 
 from __future__ import annotations
@@ -31,7 +31,6 @@ from mark_office.constants import (
     LANGUAGE_TAGS,
     RELEASE,
     SPECIAL_SIGNS,
-    THEMES,
     VERSION,
 )
 from mark_office.dialogs import (
@@ -193,7 +192,6 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
         self.set_default_size(width, height)
         self.set_size_request(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT)
 
-        self._theme_mode = "light"
         self._editor_font_family, self.editor_font_size = load_font()
         self._zoom_percent = 100
         self._syncing_zoom_dropdown = False
@@ -250,7 +248,7 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
 
         vbox.append(self._build_toolbar())
 
-        self._editor = Editor(mode="light")
+        self._editor = Editor()
         self._editor.set_vexpand(True)
         self._editor.set_hexpand(True)
         vbox.append(self._editor)
@@ -270,7 +268,7 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
         self._apply_editor_font()
         self._update_zoom_dropdown()
 
-        self._apply_theme("light")
+        self._apply_light_theme()
 
         buf = self._editor.get_buffer()
         buf.connect("modified-changed", self._on_editor_modified)
@@ -1679,31 +1677,16 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
             self._apply_editor_font()
             save_font(family, self.editor_font_size)
 
-    def _apply_theme(self, name: str) -> None:
-        """Apply the named theme ('light' or 'dark') and persist the choice."""
-        name = name.lower()
-        if name not in THEMES:
-            return
+    def _apply_light_theme(self) -> None:
+        """Force the fixed light color scheme and drop legacy theme settings."""
         settings = Gtk.Settings.get_default()
-        dark = name == "dark"
         scheme_prop = settings.find_property("gtk-interface-color-scheme")
         if scheme_prop is not None:
             scheme_enum = getattr(Gtk, "InterfaceColorScheme", None)
             if scheme_enum is not None:
-                settings.set_property(
-                    "gtk-interface-color-scheme",
-                    scheme_enum.DARK if dark else scheme_enum.LIGHT,
-                )
+                settings.set_property("gtk-interface-color-scheme", scheme_enum.LIGHT)
         elif settings.find_property("gtk-application-prefer-dark-theme") is not None:
-            settings.set_property("gtk-application-prefer-dark-theme", dark)
-        if dark:
-            self._status_label.add_css_class("dark")
-            self.add_css_class("dark")
-        else:
-            self._status_label.remove_css_class("dark")
-            self.remove_css_class("dark")
-        self._theme_mode = name
-        self._editor.set_mode(name)
+            settings.set_property("gtk-application-prefer-dark-theme", False)
         remove_legacy_theme_mode()
 
     def _apply_editor_font(self) -> None:
@@ -1769,9 +1752,9 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
     def _on_quick_view(self) -> None:
         """Render styled HTML5 in one reused + reloaded quick-view window."""
         content = self._editor.get_text()
-        if self.current_file:
-            save_temp_md(content, self.current_file)
         try:
+            if self.current_file:
+                save_temp_md(content, self.current_file)
             html = md_to_html(content)
             html_path = save_temp_html(html, self.current_file)
         except Exception as exc:
@@ -1800,7 +1783,7 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
 
     def _on_help_md_ref(self) -> None:
         """Open the bundled Full Markdown Functionality Reference (offline)."""
-        self._open_local_doc("assets/docs/markdown2html5-base.md", "Reference")
+        self._open_local_doc("assets/docs/markdown-to-html5.md", "Reference")
 
     def _open_local_doc(self, file_name: str, label: str) -> None:
         """Open a bundled local document; nothing is fetched from the internet."""

@@ -59,7 +59,7 @@
 | *Furigana...*          | `Ctrl+Shift+J` |
 | *Special Mark*         | `Ctrl+Shift+L` |
 
-## Basic Operations With Text Blocks
+## Basic Text Block Operations
 
 | Command/Dialog...    | Shortcut       |
 | :---                 | :---:          |
@@ -80,7 +80,7 @@
 | *Image...*           | `Ctrl+Shift+I` |
 | *Horizontal Rule*    | `Ctrl+_`       |
 
-## Advanced Operations With Text Blocks
+## Advanced Text Block Operations
 
 | Command/Dialog...      | Shortcut       |
 | :---                   | :---:          |

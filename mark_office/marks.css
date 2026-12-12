@@ -178,85 +178,8 @@ gutterrenderer.line-numbers,
     border-top: 1px solid #e0e0e0;
 }
 
-.status-bar.dark {
-    background: #292a2d;
-    color: #9aa0a6;
-    border-top: 1px solid #3c4043;
-}
-
-window.dark,
-window.dark window {
-    background: #1f1f1f;
-    color: #e3e3e3;
-}
-
-window.dark .docs-header,
-window.dark .docs-menubar,
-window.dark .status-bar {
-    background: #292a2d;
-    border-color: #3c4043;
-    color: #e3e3e3;
-}
-
-window.dark .docs-toolbar {
-    background: #ffffff;
-    border-color: #dadce0;
-    color: #202124;
-}
-
-window.dark .docs-toolbar button {
-    color: #202124;
-    background: transparent;
-}
-
-window.dark .docs-toolbar button:hover {
-    background: rgba(60, 64, 67, 0.08);
-    color: #202124;
-}
-
-window.dark .docs-toolbar button:checked,
-window.dark .docs-toolbar button.active {
-    background: rgba(26, 115, 232, 0.12);
-}
-
-window.dark .docs-toolbar separator {
-    background: #dadce0;
-}
-
-window.dark .docs-toolbar .docs-combo {
-    background: #ffffff;
-    color: #202124;
-    border-color: #dadce0;
-}
-
-window.dark .docs-toolbar .toolbar-label {
-    color: #202124;
-}
-
-window.dark .doc-status,
-window.dark .doc-subtitle,
-window.dark .toolbar-label {
-    color: #9aa0a6;
-}
-
-window.dark .document-canvas {
-    background: #1f1f1f;
-}
-
-window.dark .mark-office {
-    background: #292a2d;
-    color: #e3e3e3;
-    border-color: #3c4043;
-}
-
-window.dark gutterrenderer.line-numbers,
 .mark-office gutterrenderer.line-numbers,
 .mark-office .line-numbers {
     font-weight: bold;
     min-width: 4px;
-}
-
-window.dark .mark-office text {
-    background: #292a2d;
-    color: #e3e3e3;
 }

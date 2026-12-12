@@ -1,4 +1,4 @@
-"""Convert markdown2html5-base Markdown to plain-text (TXT) output.
+"""Convert Markdown to plain-text (TXT) output.
 
 The converter intentionally performs a *formatting-preserving-content* strip:
 Markdown markup is removed while words, links, list numbering, tables and source
@@ -345,7 +345,7 @@ def _render_code_open(language: str) -> str:
 
 
 def markdown_to_txt(text: str) -> str:
-    """Convert *text* from markdown2html5-base Markdown to plain TXT."""
+    """Convert *text* from Markdown to plain TXT."""
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     lines = text.split("\n")
     output: list[str] = []

@@ -69,21 +69,7 @@ class MarkOfficeApp(Gtk.Application):
         self._setup_shortcuts()
 
     def _on_activate(self, app) -> None:
-        """Apply the saved theme and present the main window."""
-        mode = "light"
-        settings = Gtk.Settings.get_default()
-        dark = mode == "dark"
-        scheme_prop = settings.find_property("gtk-interface-color-scheme")
-        if scheme_prop is not None:
-            scheme_enum = getattr(Gtk, "InterfaceColorScheme", None)
-            if scheme_enum is not None:
-                settings.set_property(
-                    "gtk-interface-color-scheme",
-                    scheme_enum.DARK if dark else scheme_enum.LIGHT,
-                )
-        elif settings.find_property("gtk-application-prefer-dark-theme") is not None:
-            settings.set_property("gtk-application-prefer-dark-theme", dark)
-
+        """Create and present the main window."""
         from mark_office.window import MarkOfficeWindow
 
         win = MarkOfficeWindow(application=app)

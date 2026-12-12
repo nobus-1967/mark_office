@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 APP_NAME = "Mark Office"
-VERSION = "0.9.1"
+VERSION = "0.9.9"
 RELEASE = "2026.12"
 
 
@@ -22,18 +22,9 @@ THEME_FILE = CONFIG_DIR / "theme.json"
 CACHE_DIR = Path.home() / ".cache" / "mark_office"
 TEMP_MD = "Temp.md"
 
-THEMES: tuple[str, ...] = ("light", "dark")
-
-EDITOR_COLORS: dict[str, dict[str, str]] = {
-    "light": {
-        "bg": "#ffffff",
-        "fg": "#1f1f1f",
-    },
-    "dark": {
-        "bg": "#292a2d",
-        "fg": "#e3e3e3",
-    },
-}
+EDITOR_BG = "#ffffff"
+EDITOR_FG = "#1f1f1f"
+EDITOR_CANVAS = "#f1f3f4"
 
 EMOJIS: list[str] = [
     "joy",

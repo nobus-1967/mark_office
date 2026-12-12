@@ -1,8 +1,8 @@
-# `markdown2html5-base`
+# `mark_office.markdown_to_html5`
 
 # Full Markdown Functionality Reference
 
-This reference covers all `markdown2html5-base` features.
+This reference covers all `mark_office.markdown_to_html5` features.
 
 ## Table of Contents
 
@@ -32,10 +32,10 @@ This reference covers all `markdown2html5-base` features.
 ## Programmatic Usage
 
 ```python
-from markdown2html5_base import MarkdownToHTML
+from mark_office.markdown_to_html5 import MarkdownToHTML
 converter = MarkdownToHTML()
-html = converter.convert("# Hello")  # portrait by default
-landscape_html = converter.convert("# Hello", orientation="landscape")
+html = converter.convert("# Hello")
+landscape_html = converter.convert("# Hello", page_layout="landscape")
 print(html)
 ```
 
@@ -389,7 +389,7 @@ published: 2026-08-09
 </html>
 ```
 
-Any other keys are ignored. Documents without front matter are still complete HTML5 documents with the default CSS and the automatic header script.
+Any other keys are ignored. Documents without front matter are still complete HTML5 documents with the default CSS and the automatic HTML5 document wrapper.
 
 ## 19. Backslash Escaping
 
@@ -407,7 +407,7 @@ Empty line after list close => `<!-- -->` preserves whitespace.
 
 Every document produced by the converter contains two `<style>` blocks, stored verbatim in `MarkdownToHTML.DOCUMENT_CSS`. There are no separate portrait or landscape stylesheets. The main block holds the screen and print rules, including `@page`, `@page landscape` and `@media print`; the `media="screen"` block holds screen-only rules such as `accent-color`, `pre { overflow-x: auto; }` and ruby positioning.
 
-Portrait is the default and keeps the standard root element. `--page landscape` (or `orientation="landscape"` in Python) only adds `data-orientation="landscape"` to `<html>`:
+Portrait is the default and keeps the standard root element. `page_layout="landscape"` in Python only adds `data-orientation="landscape"` to `<html>`:
 
 ```html
 <!doctype html>
@@ -420,18 +420,11 @@ The orientation name is stripped and lowercased, then validated against `("portr
 Python API:
 
 ```python
-from markdown2html5_base import MarkdownToHTML
+from mark_office.markdown_to_html5 import MarkdownToHTML
 
-html = MarkdownToHTML().convert(markdown_text)                           # portrait
-html = MarkdownToHTML().convert(markdown_text, "landscape")              # landscape
-html = MarkdownToHTML().convert(markdown_text, page_layout="landscape")  # alias
-```
-
-CLI:
-
-```bash
-markdown2html5-base input.md --page portrait -o output.html
-markdown2html5-base input.md --page landscape -o output.html
+html = MarkdownToHTML().convert(markdown_text)                           
+html = MarkdownToHTML().convert(markdown_text, "landscape")              
+html = MarkdownToHTML().convert(markdown_text, page_layout="landscape")  
 ```
 
 ### `MarkdownToHTML.DOCUMENT_CSS`
@@ -710,7 +703,7 @@ span[lang="ko"] { font-family: "Noto Serif CJK KR", "Source Han Serif KR", serif
   }
 }
 @media print {
-  [data-orientation="landscape"] {
+  [data-page_layout="landscape"] {
     page: landscape;
   }
   body {

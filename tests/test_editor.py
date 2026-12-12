@@ -1,4 +1,4 @@
-"""Tests for Mark Office 0.9.1 (GTK4)."""
+"""Tests for Mark Office 0.9.9 (GTK4)."""
 
 import os
 import re
@@ -16,7 +16,6 @@ from mark_office.constants import (
     APP_NAME,
     CONVERT_FORMATS,
     RELEASE,
-    THEMES,
     VERSION,
 )
 from mark_office.helpers import (
@@ -77,15 +76,11 @@ class TestAppMetadata(unittest.TestCase):
 
     def test_version(self):
         """VERSION matches the current release."""
-        self.assertEqual(VERSION, "0.9.1")
+        self.assertEqual(VERSION, "0.9.9")
 
     def test_release(self):
-        """RELEASE reports the bundled `0.9.1 (2026.12)` release."""
+        """RELEASE reports the bundled `0.9.9 (2026.12)` release."""
         self.assertEqual(RELEASE, "2026.12")
-
-    def test_themes(self):
-        """Theme defaults are light; no Toggle Theme command is registered."""
-        self.assertIn("light", THEMES)
 
 
 class TestConvertFormats(unittest.TestCase):
@@ -563,7 +558,7 @@ class TestEditor(_IsolatedConfigMixin, unittest.TestCase):
 
     def test_toggle_theme_removed(self):
         """Toggle Theme is removed and the window stays in light mode."""
-        self.assertEqual(self.app._theme_mode, "light")
+        self.assertFalse(self.app.has_css_class("dark"))
         application = self.app.get_application()
         assert application is not None
         self.assertNotIn("toggle-theme", application.list_actions())
@@ -580,6 +575,16 @@ class TestEditor(_IsolatedConfigMixin, unittest.TestCase):
         self.app._editor.set_text("# Hello")
         html = md_to_html(self.app._editor.get_text())
         self.assertIn("<h1", html)
+
+    def test_md_to_html_empty_document(self):
+        """md_to_html renders an empty editor as a styled blank page."""
+        html = md_to_html("")
+        self.assertIn("<!doctype html>", html)
+        self.assertIn("<style>", html)
+        self.assertIn("<body>", html)
+        self.assertIn(
+            'data-orientation="landscape"', md_to_html("", page_layout="landscape")
+        )
 
     def test_md_to_html_page_layout(self):
         """md_to_html selects portrait or landscape print CSS."""
@@ -642,6 +647,35 @@ class TestTempFileCleanup(unittest.TestCase):
         self.assertFalse((d / "~doc.html").exists())
         self.assertTrue((d / "~doc.md").exists())
         self.assertTrue((d / "~notes").exists())
+
+    def test_temp_paths_fall_back_for_read_only_directory(self):
+        """Read-only documents keep temp files in the cache directory."""
+        import mark_office.helpers as mh
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            tempfile.TemporaryDirectory() as cache_tmp,
+        ):
+            directory = Path(tmp)
+            source = directory / "doc.md"
+            source.write_text("x", encoding="utf-8")
+            cache = Path(cache_tmp)
+            with unittest.mock.patch.object(mh, "CACHE_DIR", cache):
+                os.chmod(directory, 0o500)
+                try:
+                    self.assertEqual(mh.get_temp_md_path(source), cache / "Temp.md")
+                    self.assertEqual(mh.get_temp_html_path(source), cache / "Temp.html")
+                    mh.save_temp_md("text", source)
+                    self.assertEqual(
+                        (cache / "Temp.md").read_text(encoding="utf-8"), "text"
+                    )
+                    self.assertEqual(
+                        mh.save_temp_html("<p>x</p>", source), cache / "Temp.html"
+                    )
+                finally:
+                    os.chmod(directory, 0o700)
+                self.assertEqual(mh.get_temp_md_path(source), directory / "~doc.md")
+                self.assertEqual(mh.get_temp_html_path(source), directory / "~doc.html")
 
     def test_clear_pending_text(self):
         """clear_pending_text removes the cached unsaved-buffer file."""

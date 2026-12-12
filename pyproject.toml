@@ -4,14 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mark-office"
-version = "0.9.1"
-description = "A local Markdown editor with a Google Docs-style GTK4 interface, powered by markdown2html5-base"
+version = "0.9.9"
+description = "A local Markdown editor with a Google Docs-style GTK4 interface, powered by built-in Markdown-to-HTML5"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 dependencies = [
   "PyGObject>=3.50",
-  "markdown2html5-base>=1.1.0",
   "chromium",
 ]
 

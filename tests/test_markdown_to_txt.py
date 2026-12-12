@@ -230,7 +230,7 @@ class MarkdownToTxtRequirements(unittest.TestCase):
         self.assertEqual(output.strip(), "| --- | --- | --- |")
 
     def test_05b_table_footer_separator_is_not_mangled(self) -> None:
-        """Markdown2html5-base footer ``===`` remains a footer separator."""
+        """Markdown table footer ``===`` remains a footer separator."""
         output = markdown_to_txt(
             "| A | B |\n| --- | --- |\n| x | y |\n|===|===|\n| t | u |"
         )

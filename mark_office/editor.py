@@ -12,7 +12,7 @@ gi.require_version("GtkSource", "5")
 
 from gi.repository import Gdk, GLib, Gtk, GtkSource
 
-from mark_office.constants import EDITOR_COLORS
+from mark_office.constants import EDITOR_BG, EDITOR_CANVAS, EDITOR_FG
 
 COLUMN_MARGIN = 81
 LINE_NUMBER_LEFT_INSET = 4
@@ -96,8 +96,8 @@ def _draw_column_marker(_area, ctx, _width: int, height: int, view, marker) -> N
 class Editor(Gtk.Box):
     """A SourceView editor with built-in line numbers and search highlighting."""
 
-    def __init__(self, mode: str = "light") -> None:
-        """Initialize the editor with the given theme *mode*."""
+    def __init__(self) -> None:
+        """Initialize the editor widget."""
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.set_vexpand(True)
         self.set_hexpand(True)
@@ -195,7 +195,7 @@ class Editor(Gtk.Box):
 
         self._buffer.connect("mark-set", self._on_mark_set)
         self._buffer.connect("changed", lambda *_args: self._column_marker.queue_draw())
-        self._apply_colors(mode)
+        self._apply_colors()
 
     def _on_mark_set(self, _buf, _iter, mark) -> None:
         """Scroll insertion cursor into view, including at document bottom."""
@@ -432,21 +432,15 @@ class Editor(Gtk.Box):
         """Remove all search highlights from the buffer."""
         self._search_settings.set_search_text(None)
 
-    def set_mode(self, mode: str) -> None:
-        """Switch the editor color scheme ('light' or 'dark')."""
-        self._apply_colors(mode)
-
     _color_provider: Gtk.CssProvider | None = None
 
-    def _apply_colors(self, mode: str) -> None:
-        """Apply foreground and background colors for the given *mode*."""
-        colors = EDITOR_COLORS.get(mode, EDITOR_COLORS["light"])
-        canvas = "#f1f3f4" if mode != "dark" else "#1f1f1f"
+    def _apply_colors(self) -> None:
+        """Apply the fixed light editor colors."""
         css = f"""
-        .document-canvas {{ background: {canvas}; }}
+        .document-canvas {{ background: {EDITOR_CANVAS}; }}
         .mark-office {{
-            background: {colors["bg"]};
-            color: {colors["fg"]};
+            background: {EDITOR_BG};
+            color: {EDITOR_FG};
         }}
         """
         if self._color_provider is None:
@@ -457,7 +451,3 @@ class Editor(Gtk.Box):
                 Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
             )
         self._color_provider.load_from_string(css)
-        if hasattr(self, "_scroll"):
-            self._scroll.remove_css_class("light")
-            self._scroll.remove_css_class("dark")
-            self._scroll.add_css_class(mode if mode in ("light", "dark") else "light")

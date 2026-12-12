@@ -441,6 +441,42 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
         finally:
             win.close()
 
+    def test_quick_view_uses_cache_for_read_only_document(self) -> None:
+        """Quick View works for documents in read-only locations."""
+        from mark_office import helpers
+
+        win = self._window()
+        try:
+            with (
+                tempfile.TemporaryDirectory() as tmp,
+                tempfile.TemporaryDirectory() as cache_tmp,
+            ):
+                directory = Path(tmp)
+                source = directory / "doc.md"
+                source.write_text("# Read only", encoding="utf-8")
+                cache = Path(cache_tmp)
+                os.chmod(directory, 0o500)
+                try:
+                    with unittest.mock.patch.object(helpers, "CACHE_DIR", cache):
+                        win.current_file = source
+                        win._editor.set_text("# Read only")
+                        with unittest.mock.patch(
+                            "mark_office.window.QuickViewWindow",
+                            return_value=unittest.mock.MagicMock(),
+                        ) as constructor:
+                            win._on_quick_view()
+                        html_path = constructor.call_args.kwargs["html_path"]
+                        self.assertEqual(html_path, cache / "Temp.html")
+                        self.assertIn(
+                            "Read only", html_path.read_text(encoding="utf-8")
+                        )
+                        self.assertEqual(helpers.load_temp_md(source), "# Read only")
+                finally:
+                    os.chmod(directory, 0o700)
+                    win.current_file = None
+        finally:
+            win.close()
+
     def test_quick_view_closes_on_new_open_reload_and_editor_close(self) -> None:
         """Quick View closes on new doc + `load_file` + reopen + external reload."""
         win = self._window()
@@ -1008,12 +1044,12 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
         finally:
             win.close()
 
-    def test_light_document_override_is_scoped_to_dark_window(self) -> None:
-        """Unconditional `#292a2d` cannot replace light document background."""
+    def test_document_colors_are_fixed_light(self) -> None:
+        """Document text uses the light palette with no dark overrides."""
         css = (APP_ROOT / "mark_office" / "marks.css").read_text(encoding="utf-8")
         self.assertIn(".mark-office text {\n    background: #ffffff;", css)
-        self.assertIn("window.dark .mark-office text {", css)
-        self.assertNotIn("\n.mark-office text {\n    background: #292a2d;", css)
+        self.assertNotIn("window.dark", css)
+        self.assertNotIn("#292a2d", css)
 
     def test_column81_matches_current_line_rendered_content(self) -> None:
         """Marker at first80 rendered chars for `x`, `_`, numeric + mixed lines."""
@@ -1137,7 +1173,6 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
         """No Toggle Theme option; window and toolbar remain light."""
         win = self._window()
         try:
-            self.assertEqual(win._theme_mode, "light")
             self.assertFalse(win.has_css_class("dark"))
             app = win.get_application()
             assert app is not None

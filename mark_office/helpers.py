@@ -1,7 +1,7 @@
 """Helper utilities for Mark Office.
 
-Resources, themes, caching, temp files, markdown conversion and the table of
-contents generator.
+Resources, configuration, caching, temp files, markdown conversion and the
+table of contents generator.
 """
 
 from __future__ import annotations
@@ -14,14 +14,13 @@ import subprocess
 import sys
 from pathlib import Path
 
-from markdown2html5_base import MarkdownToHTML
-
 from mark_office.constants import (
     CACHE_DIR,
     CONFIG_DIR,
     TEMP_MD,
     THEME_FILE,
 )
+from mark_office.markdown_to_html5 import MarkdownToHTML
 from mark_office.markdown_to_txt import markdown_to_txt
 
 
@@ -112,15 +111,27 @@ def ensure_cache_dir() -> Path:
     return CACHE_DIR
 
 
+def _can_write_to(document: Path) -> bool:
+    """Return ``True`` when temp files can be created next to *document*.
+
+    Documents opened from read-only locations (for example the read-only
+    AppImage mount) must use the cache directory instead of writing next to
+    the source file.
+    """
+    directory = document.parent
+    return directory.is_dir() and os.access(directory, os.W_OK)
+
+
 def get_temp_md_path(current_file: Path | None) -> Path:
     """Return the temp Markdown file path based on current_file.
 
     - No file saved yet: ~/.cache/mark_office/Temp.md
     - File saved/opened: <dir>/~<name>.md
+    - Read-only location: ~/.cache/mark_office/Temp.md
     """
-    if current_file is None:
-        return ensure_cache_dir() / TEMP_MD
-    return current_file.parent / f"~{current_file.name}"
+    if current_file is not None and _can_write_to(current_file):
+        return current_file.parent / f"~{current_file.name}"
+    return ensure_cache_dir() / TEMP_MD
 
 
 def get_temp_html_path(current_file: Path | None) -> Path:
@@ -128,11 +139,11 @@ def get_temp_html_path(current_file: Path | None) -> Path:
 
     - No file saved yet: ~/.cache/mark_office/Temp.html
     - File saved/opened: <dir>/~<stem>.html
+    - Read-only location: ~/.cache/mark_office/Temp.html
     """
-    if current_file is None:
-        return ensure_cache_dir() / "Temp.html"
-    stem = current_file.stem
-    return current_file.parent / f"~{stem}.html"
+    if current_file is not None and _can_write_to(current_file):
+        return current_file.parent / f"~{current_file.stem}.html"
+    return ensure_cache_dir() / "Temp.html"
 
 
 def save_temp_md(text: str, current_file: Path | None) -> None:
@@ -197,12 +208,17 @@ def get_converter() -> MarkdownToHTML:
 
 
 def md_to_html(text: str, *, page_layout: str = "portrait") -> str:
-    """Convert Markdown *text* to styled HTML5 using markdown2html5-base.
+    """Convert Markdown *text* to styled HTML5 using built-in `markdown_to_html5`.
 
     ``page_layout`` is ``"portrait"`` (default) or ``"landscape"`` and selects
-    the matching print CSS; every document embeds its styles.
+    the matching print CSS; every document embeds its styles. Empty input
+    produces a styled blank page instead of an empty string.
     """
-    return get_converter().convert(text, page_layout=page_layout)
+    converter = get_converter()
+    html = converter.convert(text, page_layout=page_layout)
+    if html:
+        return html
+    return converter.empty_document(page_layout)
 
 
 def _pdf_html_path(output: Path, source_file: Path | None) -> Path:
