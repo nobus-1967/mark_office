@@ -21,7 +21,7 @@ This is a test page.
 Heading 3
 ---------
 
-This page was created for <markdown2html5-base> converter (ver. 1.0.0).
+This page was created for <markdown2html5-base> converter (ver. 1.1.0).
 
 Heading 6: Formatting the text
 ------------------------------
@@ -35,7 +35,7 @@ You can use superscript (X2) or subscript (H2O) symbols.
 And you can add hyperlinks like [Markdown Guide](https://www.markdownguide.org/), footnotes[1] (LINE BREAK)   
 and date/time.[2]
 
-See also other [other add-ons](#others). 
+See also other other add-ons. 
 
 Blocks of text
 --------------
@@ -95,7 +95,7 @@ Some text.
 | ===      | === | ===   |
 | Total    | 6   | $8.50 |
 
-[Markdown Image](mark_editor.png)
+[Markdown Image](markdown.png)
 
 ********************************************************************************
 
@@ -111,7 +111,7 @@ Furigana (Japanese kanji spelling):  私(わたし)は日(に)本(ほん)人(じ
 
 Some typographic symbols and emoji as (tm), (c), 1/2, --, &darr;, "Hello!", <>, :heart:,  etc.
 
-This not italic is escaped by .
+This not italic is escaped by \.
 
 [1]: This is a footnote.
 

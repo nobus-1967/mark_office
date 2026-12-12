@@ -32,7 +32,7 @@ This is a test page.
 
 ### Heading 3 {#h3-1}
 
-This page was created for `markdown2html5-base` converter (ver. 1.0.0).
+This page was created for `markdown2html5-base` converter (ver. 1.1.0).
 
 ###### Heading 6: Formatting the text {#h6-1}
 
@@ -104,7 +104,7 @@ Some text.
 | === | === | === |
 | Total | 6 | $8.50 |
 
-![Markdown Image](mark_editor.png "Simple Markdown editor &ldquo;Mark&nbsp;Editor&rdquo;")
+![Markdown Image](markdown.png "Markdown Logo")
 
 ***
 
