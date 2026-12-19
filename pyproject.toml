@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mark-office"
-version = "0.9.9"
+version = "1.0.0"
 description = "A local Markdown editor with a Google Docs-style GTK4 interface, powered by built-in Markdown-to-HTML5"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -29,11 +29,6 @@ mark_office = ["*.css"]
 "share/mark-office/assets/images" = [
   "assets/images/*.png",
   "assets/images/*.svg",
-]
-"share/mark-office/assets/icon-licenses/adwaita" = [
-  "assets/icon-licenses/adwaita/COPYING",
-  "assets/icon-licenses/adwaita/COPYING_CCBYSA3",
-  "assets/icon-licenses/adwaita/COPYING_LGPL",
 ]
 
 [tool.ruff]

@@ -31,26 +31,13 @@ window {
     border-radius: 4px;
 }
 
-.doc-subtitle {
-    color: #5f6368;
-    font-size: 12px;
-    margin-left: 4px;
-}
-
-.doc-status {
-    color: #5f6368;
-    font-size: 12px;
-    margin-left: 12px;
-    margin-right: 12px;
-}
-
 .docs-menubar {
     background: #ffffff;
     border-bottom: 1px solid #e0e0e0;
     padding: 0 8px;
     min-height: 30px;
     font-family: system-ui;
-    font-size: 13px;
+    font-size: 14px;
 }
 
 .docs-menubar *,
@@ -66,7 +53,7 @@ window {
 .docs-menubar button {
     padding: 4px 8px;
     border-radius: 4px;
-    font-size: 13px;
+    font-size: 14px;
 }
 
 .docs-menubar button:hover {
@@ -109,50 +96,30 @@ window {
     margin-right: 4px;
 }
 
-.toolbar-label {
-    color: #5f6368;
-    font-size: 12px;
-}
-
-.docs-combo {
-    padding: 2px 6px;
-    border-radius: 4px;
-    min-height: 30px;
-}
-
-.styles-dropdown {
-    min-width: 130px;
-}
-
-.font-dropdown {
-    min-width: 120px;
-}
-
-.zoom-dropdown {
-    min-width: 80px;
-}
-
-.size-spin {
-    min-width: 56px;
-}
-
-.size-spin button {
-    min-width: 24px;
-}
-
 .document-canvas {
     background: #f1f3f4;
-    padding: 0;
+    padding: 20px 0 0 20px;
 }
 
-.mark-office {
-    font-family: "Noto Sans Mono", ui-monospace, monospace;
+/* Fixed white sheet. Its padding is the permanent 20px text frame on top,
+   right and bottom; the scrolled text lives strictly inside that frame. */
+.mark-office-page {
+    font-family: "Noto Sans Mono", "Liberation Mono", ui-monospace, monospace;
     font-size: 14pt;
     background: #ffffff;
     color: #1f1f1f;
     border: 1px solid #dadce0;
     border-radius: 2px;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.06);
+    padding: 20px 20px 20px 0;
+    caret-color: #1a73e8;
+}
+
+.mark-office {
+    font-family: "Noto Sans Mono", "Liberation Mono", ui-monospace, monospace;
+    font-size: 14pt;
+    background: transparent;
+    color: #1f1f1f;
     padding: 0;
     caret-color: #1a73e8;
 }
@@ -162,6 +129,7 @@ gutterrenderer.line-numbers,
 .mark-office .line-numbers {
     font-weight: bold;
     min-width: 4px;
+    color: #1f1f1f;
 }
 
 .mark-office text {
@@ -173,13 +141,7 @@ gutterrenderer.line-numbers,
     background: #ffffff;
     color: #5f6368;
     font-family: system-ui;
-    font-size: 13px;
+    font-size: 14px;
     padding: 4px 18px;
     border-top: 1px solid #e0e0e0;
-}
-
-.mark-office gutterrenderer.line-numbers,
-.mark-office .line-numbers {
-    font-weight: bold;
-    min-width: 4px;
 }

@@ -296,9 +296,9 @@ class MarkOfficeApp(Gtk.Application):
             ("app.add-indent", ["Tab"]),
             ("app.remove-indent", ["<Shift>Tab"]),
             ("app.editor-font", ["<Control><Alt>f"]),
-            ("app.zoom-in", ["<Control>equal", "<Control>plus"]),
+            ("app.zoom-in", ["<Control>plus"]),
             ("app.zoom-out", ["<Control>minus"]),
-            ("app.zoom-reset", ["<Control>0"]),
+            ("app.zoom-reset", ["<Control>equal"]),
             ("app.quick-view", ["<Control><Alt>v"]),
         ]
 

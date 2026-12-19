@@ -1,10 +1,10 @@
 # Mark Office
 
-![Mark Office RC3](./assets/images/mark-office-RC3.png)
+![Mark Office Final Release](./assets/images/mark-office-1_0.png)
 
 Based on [`Mark Editor`](https://github.com/nobus-1967/mark_editor).
 
-`Mark Office` version **0.9.9 (2026.12)** is a local Markdown editor built with `Python 3`, `GTK4`, `libadwaita`, `GtkSourceView 5` and `WebKitGTK 6`. It keeps documents as ordinary Markdown while providing a Google Docs-style document page, menu bar and toolbar, plus zoom, printing, statistics and local HTML5 / PDF / plain-text export.
+`Mark Office` version **1.0.0 (2026.12)** is a local Markdown editor built with `Python 3`, `GTK4`, `libadwaita`, `GtkSourceView 5` and `WebKitGTK 6`. It keeps documents as ordinary Markdown while providing a Google Docs-style document page, menu bar and toolbar, zoom, printing, statistics and local HTML5 / PDF / plain-text export.
 
 No cloud account, telemetry, or internet connection is required for local editing and conversion. The bundled `Full Markdown Functionality Reference` ([Markdown](./assets/docs/markdown-to-html5.md) or [PDF](./assets/docs/markdown-to-html5.pdf)) and `Keyboard Shortcuts Cheat Sheet` ([Markdown](./assets/docs/cheatsheet.md) or [PDF](./assets/docs/cheatsheet.pdf)) are available locally. `Help → Markdown Guide` opens the external [`Markdown Guide`](https://www.markdownguide.org/) resource in the default browser.
 
@@ -45,7 +45,6 @@ New features in Mark Office (not available in Mark Editor):
 - Google Docs-style header (`Mark Office - document name`), menus, toolbar, and document status;
 - `Spell Check...` — Markdown-aware checking of prose, headings, lists, blockquotes, table cells, link text, image alt text, and footnote text; excludes YAML Front Matter, inline / fenced code, URLs / destinations / sources / titles, HTML, hidden comments, Markdown markers, language markers and header IDs, footnote IDs, and furigana (through Enchant and installed system / provider dictionaries);
 - `Statistics` — extended document statistics;
-- `Zoom percentage` — `50%`, `75%`, `90%`, `100%`, `110%`, `125%`, `150%`, `175%`, `200%`, `300%` (other percentages supported programmatically);
 - persist the last window width and height, plus the `Editor Font...` family and size;
 - built-in `mark_office.markdown_to_html5` converter with embedded CSS3 and no external Markdown library.
 
@@ -113,9 +112,9 @@ python3 build_appimage.py
 
 Outputs are written to `dist/`:
 
-- `mark_office-0.9.9.tar.gz`
-- `mark_office-0.9.9-py3-none-any.whl`
-- `MarkOffice-0.9.9-x86_64.AppImage`
+- `mark_office-1.0.0.tar.gz`
+- `mark_office-1.0.0-py3-none-any.whl`
+- `MarkOffice-1.0.0-x86_64.AppImage`
 
 Building the AppImage uses the bundled `appimagetool` (or `appimagetool` on `PATH`), plus GTK4 / libadwaita / GtkSourceView / WebKitGTK runtime libraries. Run the AppImage with `--appimage-extract-and-run` when FUSE is unavailable.
 
@@ -142,13 +141,14 @@ assets/              bundled help, images, test pages
 
 All original `Mark Editor` shortcuts remain unchanged. The full list is in `assets/docs/cheatsheet.md`. Added commands:
 
-| Command      | Shortcut     | Chosen because                                                              |
-| ------------ | ------------ | --------------------------------------------------------------------------- |
-| Print...     | `Ctrl+P`     | standard print shortcut; not previously used                                |
+| Command      | Shortcut     | Chosen because                                                                   |
+| ------------ | ------------ | -------------------------------------------------------------------------------- |
+| Print...     | `Ctrl+P`     | standard print shortcut; not previously used                                     |
 | Statistics   | `Ctrl+Alt+W` | `Ctrl+Shift+C` is used by Todo List; `Ctrl+Shift+W` is used by Language Wrapping |
-| Zoom Reset   | `Ctrl+0`     | standard shortcut for resetting zoom; not previously used                   |
+| Zoom Reset   | `Ctrl+=`     | standard shortcut for resetting zoom; not previously used                        |
 
-Zoom percentage can also be selected from the toolbar dropdown. Existing zoom shortcuts remain `Ctrl+=`, `Ctrl++`, `Ctrl+-`.
+- `Zoom` — editor font size from `8 pt` to `24 pt`, default `14 pt`, step `1 pt`.
+- Existing zoom shortcuts remain `Ctrl++`, `Ctrl+-`, `Ctrl+=`.
 
 ## Cache and configuration
 
@@ -159,7 +159,7 @@ Zoom percentage can also be selected from the toolbar dropdown. Existing zoom sh
 
 ## Icons
 
-Interface icons are taken from `Adwaita Icon Theme` ([upstream `51.0`](https://gitlab.gnome.org/GNOME/adwaita-icon-theme)); licenses are in `assets/icon-licenses/adwaita/`. Thirty-four command-named bundled SVGs use the `mo_<name>.svg` pattern and live in `assets/icons/`; no system icon-theme copy is required. Toolbar buttons load their bundled SVG directly when available, avoiding name conflicts in Breeze / Papirus / Adwaita.
+Interface icons come from the open-source icon library [Lucide]( https://github.com/lucide-icons/lucide). Bundled SVGs use the `mo_<name>.svg` pattern and live in `assets/icons/`; toolbar buttons load their bundled SVG directly, so no system icon-theme copy is required.
 
 ## How It Works
 
@@ -167,4 +167,4 @@ See the `Test_Page` example in [Markdown](./assets/test_page/Test_Page.md), [HTM
 
 ## License
 
-This project is licensed under the MIT License; see the [LICENSE](LICENSE) file for details. Icon licensing follows [Adwaita Icon Theme](https://gitlab.gnome.org/GNOME/adwaita-icon-theme).
+This project is licensed under the MIT License; see the [LICENSE](LICENSE) file for details.

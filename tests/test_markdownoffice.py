@@ -103,7 +103,8 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
         try:
             self.assertIn(APP_NAME, win.get_title())
             self.assertTrue(win._menubar.has_css_class("docs-menubar"))
-            self.assertTrue(win._editor._scroll.has_css_class("document-canvas"))
+            self.assertTrue(win._editor._canvas.has_css_class("document-canvas"))
+            self.assertTrue(win._editor._page.has_css_class("mark-office-page"))
             self.assertTrue(win._editor._view.has_css_class("mark-office"))
             self.assertTrue(win._editor._view.get_show_line_numbers())
             self.assertFalse(win._editor._view.get_monospace())
@@ -120,6 +121,9 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
             actions = set(app.list_actions())
             self.assertTrue(actions)
             for action in (
+                "save-as",
+                "statistics",
+                "heading-1",
                 "undo",
                 "redo",
                 "print",
@@ -148,7 +152,7 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
             win.close()
 
     def test_toolbar_formatting_replacements_and_icons(self) -> None:
-        """Toolbar uses Mark + Inline Code + Horizontal Rule with Adwaita icons."""
+        """Toolbar uses the Lucide set; Mark/Clear Formatting stay in menus."""
         win = self._window()
         try:
             toolbar = win._build_toolbar()
@@ -165,12 +169,19 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
 
             collect_buttons(toolbar)
             tooltips = [button.get_tooltip_text() or "" for button in buttons]
-            self.assertEqual(tooltips.count("Mark (Ctrl+Shift+M)"), 1)
-            self.assertEqual(tooltips.count("Inline Code (Ctrl+K)"), 1)
-            self.assertEqual(tooltips.count("Horizontal Rule (Ctrl+_)"), 1)
-            self.assertEqual(tooltips.count("Hyperlink... (Ctrl+L)"), 1)
+            for tooltip in (
+                "Inline Code (Ctrl+K)",
+                "Horizontal Rule (Ctrl+_)",
+                "Hyperlink... (Ctrl+L)",
+                "H1 (Alt+Ctrl+1)",
+                "Spell Check... (F7)",
+            ):
+                self.assertEqual(tooltips.count(tooltip), 1)
+            self.assertNotIn("Mark (Ctrl+Shift+M)", tooltips)
+            self.assertNotIn("Clear Formatting (Ctrl+Shift+F)", tooltips)
             self.assertNotIn("Underline (Ctrl+U)", tooltips)
             self.assertNotIn("Strikethrough (Ctrl+D)", tooltips)
+            self.assertNotIn("Statistics (Ctrl+Alt+W)", tooltips)
             menu_labels = [
                 label for label, _action in _walk_menu(win._build_menubar_model())
             ]
@@ -182,17 +193,23 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
                 Path(getattr(button, "_mark_office_icon_file", "")).name
                 for button in buttons
             }
-            self.assertIn("mo_mark.svg", icon_names)
             self.assertIn("mo_inline-code.svg", icon_names)
             self.assertIn("mo_horizontal-rule.svg", icon_names)
+            self.assertNotIn("mo_mark.svg", icon_names)
+            self.assertNotIn("mo_clear-formatting.svg", icon_names)
+            self.assertNotIn("mo_statistics.svg", icon_names)
             self.assertNotIn("mo_underline.svg", icon_names)
             self.assertNotIn("mo_strikethrough.svg", icon_names)
-            for name in ("mo_mark", "mo_inline-code", "mo_horizontal-rule"):
+            for name in (
+                "mo_inline-code",
+                "mo_horizontal-rule",
+                "mo_save-as",
+                "mo_spell-check",
+                "mo_heading-1",
+            ):
                 icon = icon_dir / f"{name}.svg"
                 self.assertTrue(icon.is_file(), icon)
                 self.assertNotIn("<!--", icon.read_text(encoding="utf-8"))
-            self.assertFalse((icon_dir / "mo_underline.svg").exists())
-            self.assertFalse((icon_dir / "mo_strikethrough.svg").exists())
         finally:
             win.close()
 
@@ -223,7 +240,7 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
 
         self.assertIn("<Control>p", accels("print"))
         self.assertIn("<Control><Alt>w", accels("statistics"))
-        self.assertIn("<Control>0", accels("zoom-reset"))
+        self.assertIn("<Control>equal", accels("zoom-reset"))
 
         original = {
             "new": {"<Control>n"},
@@ -250,7 +267,7 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
             "add-indent": {"Tab"},
             "remove-indent": {"<Shift>Tab"},
             "line-break": {"<Control>backslash"},
-            "zoom-in": {"<Control>equal", "<Control>plus"},
+            "zoom-in": {"<Control>plus"},
             "zoom-out": {"<Control>minus"},
             "find": {"<Control>f"},
             "replace": {"<Control>r"},
@@ -268,8 +285,8 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
         conflicts = {key: value for key, value in inverse.items() if len(value) > 1}
         self.assertEqual(conflicts, {})
 
-    def test_menu_contains_mark_editor6_plus_added_commands(self) -> None:
-        """Menus expose supported mark_editor6 commands + print/statistics/zoom."""
+    def test_menu_contains_editor_commands(self) -> None:
+        """Menus expose editor commands plus print/statistics/zoom."""
         win = self._window()
         try:
             items = _walk_menu(win._build_menubar_model())
@@ -313,9 +330,329 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
         finally:
             win.close()
 
+    def test_window_min_width_fits_90_editor_columns(self) -> None:
+        """Minimum window width is derived from 90 standard-size columns."""
+        from mark_office.window import (
+            WINDOW_MIN_WIDTH,
+            WINDOW_TEXT_COLUMNS,
+            _window_minimum_width,
+        )
+
+        self.assertEqual(WINDOW_TEXT_COLUMNS, 90)
+        self.assertEqual(WINDOW_MIN_WIDTH, _window_minimum_width())
+        self.assertGreater(WINDOW_MIN_WIDTH, 1100)
+
+    def test_window_min_width_uses_standard_font_size_once(self) -> None:
+        """Both Pango measurements use the standard size, not the saved font."""
+        import mark_office.window as window_module
+        from mark_office.window import WINDOW_DEFAULT_FONT_SIZE, WINDOW_TEXT_COLUMNS
+
+        self.assertEqual(WINDOW_DEFAULT_FONT_SIZE, 14)
+        with unittest.mock.patch.object(
+            window_module, "_pango_pixel_width", side_effect=[900, 70]
+        ) as measure:
+            width = window_module._window_minimum_width()
+        self.assertEqual(measure.call_count, 2)
+        self.assertEqual(measure.call_args_list[0].args, ("0" * 90, 14))
+        self.assertEqual(
+            measure.call_args_list[1].args,
+            (window_module.LINE_NUMBER_WIDTH_SAMPLE, 14),
+        )
+        self.assertEqual(
+            width,
+            900
+            + 70
+            + window_module.LINE_NUMBER_LEFT_INSET
+            + window_module.EDITOR_LEFT_MARGIN
+            + window_module.WINDOW_PAGE_RIGHT_PADDING
+            + window_module.WINDOW_SCROLLBAR_WIDTH,
+        )
+        self.assertNotEqual(WINDOW_TEXT_COLUMNS, 0)
+
+    def test_window_min_width_fallback_without_pango(self) -> None:
+        """Fallback metrics keep the 90-column minimum when Pango fails."""
+        import mark_office.window as window_module
+        from mark_office.window import WINDOW_TEXT_COLUMNS
+
+        with unittest.mock.patch.object(
+            window_module, "_pango_pixel_width", return_value=0
+        ):
+            width = window_module._window_minimum_width()
+        self.assertEqual(
+            width,
+            WINDOW_TEXT_COLUMNS * window_module.WINDOW_FALLBACK_CHAR_WIDTH
+            + window_module.WINDOW_FALLBACK_GUTTER_WIDTH
+            + window_module.LINE_NUMBER_LEFT_INSET
+            + window_module.EDITOR_LEFT_MARGIN
+            + window_module.WINDOW_PAGE_RIGHT_PADDING
+            + window_module.WINDOW_SCROLLBAR_WIDTH,
+        )
+
+    def test_window_size_request_and_font_changes_keep_minimum(self) -> None:
+        """The window requests the fixed minimum; font and zoom changes do not."""
+        from mark_office.window import WINDOW_MIN_HEIGHT, WINDOW_MIN_WIDTH
+
+        win = self._window()
+        try:
+            self.assertEqual(
+                tuple(win.get_size_request()), (WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT)
+            )
+            win.editor_font_size = 24
+            win._zoom_pt = 24
+            win._apply_editor_font()
+            self.assertEqual(
+                tuple(win.get_size_request()), (WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT)
+            )
+        finally:
+            win.editor_font_size = 14
+            win._zoom_pt = 14
+            win.close()
+
+    def test_toolbar_overflow_at_minimum_window_width(self) -> None:
+        """The 90-column minimum is narrower than the full toolbar."""
+        from mark_office.window import WINDOW_MIN_WIDTH
+
+        win = self._window()
+        try:
+            self.assertLess(WINDOW_MIN_WIDTH, win._toolbar_full_width)
+            win._apply_toolbar_overflow(WINDOW_MIN_WIDTH)
+            self.assertIsNotNone(win._toolbar_chevron_button)
+            self.assertFalse(win._toolbar_buttons[-1].get_visible())
+            self.assertGreater(len(win._toolbar_hidden), 0)
+        finally:
+            win.close()
+
+    def test_toolbar_does_not_raise_window_minimum_width(self) -> None:
+        """Toolbar reports zero horizontal minimum so the window can shrink."""
+        from gi.repository import Gtk
+
+        from mark_office.window import WINDOW_MIN_WIDTH
+
+        win = self._window()
+        try:
+            toolbar_min, toolbar_natural = win._toolbar.measure(
+                Gtk.Orientation.HORIZONTAL, -1
+            )[:2]
+            container_min = win._toolbar_container.measure(
+                Gtk.Orientation.HORIZONTAL, -1
+            )[0]
+            # Only the toolbar's 8px CSS padding remains as its minimum.
+            self.assertLessEqual(toolbar_min, 16)
+            self.assertLessEqual(container_min, 16)
+            self.assertGreater(toolbar_natural, WINDOW_MIN_WIDTH)
+            self.assertEqual(
+                win.measure(Gtk.Orientation.HORIZONTAL, -1)[0], WINDOW_MIN_WIDTH
+            )
+            win._queue_toolbar_overflow(WINDOW_MIN_WIDTH)
+            self.assertTrue(win._toolbar_overflow_pending)
+            win._flush_toolbar_overflow()
+            self.assertFalse(win._toolbar_overflow_pending)
+            self.assertLess(
+                sum(box.get_visible() for box in win._toolbar_group_boxes),
+                len(win._toolbar_groups),
+            )
+            self.assertIsNotNone(win._toolbar_chevron_button)
+        finally:
+            win.close()
+
+    def test_toolbar_overflow_takes_rightmost_buttons_first(self) -> None:
+        """The chevron takes buttons from the right edge, not whole groups."""
+        win = self._window()
+        try:
+            buttons = win._toolbar_buttons
+            win._apply_toolbar_overflow(win._toolbar_full_width - 45)
+            hidden = [button for button in buttons if not button.get_visible()]
+            self.assertTrue(hidden)
+            self.assertEqual(hidden, buttons[-len(hidden) :])
+            chevron = win._toolbar_chevron_button
+            assert chevron is not None
+            self.assertIs(chevron, buttons[len(buttons) - len(hidden) - 1])
+            self.assertEqual(chevron._mark_office_icon_name, "mo_hide-icons")
+            labels = [label for _, label in win._toolbar_hidden]
+
+            def label_of(button) -> str:
+                """Return the overflow label of a toolbar button."""
+                return str(button._mark_office_tooltip).split(" (")[0].rstrip(".")
+
+            self.assertEqual(labels[0], label_of(chevron))
+            self.assertEqual(labels[1:], [label_of(button) for button in hidden])
+        finally:
+            win.close()
+
+    def test_toolbar_overflow_restores_right_edge_buttons(self) -> None:
+        """Widening gives hidden buttons and their icons/callbacks back."""
+        from mark_office.window import WINDOW_MIN_WIDTH
+
+        win = self._window()
+        try:
+            buttons = win._toolbar_buttons
+            called: list[str] = []
+            for button in buttons[-3:]:
+                button._mark_office_callback = lambda button=button: called.append(
+                    str(button._mark_office_tooltip)
+                )
+            win._apply_toolbar_overflow(WINDOW_MIN_WIDTH)
+            self.assertFalse(buttons[-1].get_visible())
+            self.assertIsNotNone(win._toolbar_chevron_button)
+
+            win._apply_toolbar_overflow(win._toolbar_full_width)
+            self.assertTrue(all(button.get_visible() for button in buttons))
+            self.assertIsNone(win._toolbar_chevron_button)
+            self.assertEqual(win._toolbar_hidden, [])
+            for button in buttons[-3:]:
+                self.assertEqual(
+                    button._mark_office_icon_name,
+                    f"mo_{button._mark_office_original_icon}",
+                )
+                self.assertEqual(button.get_tooltip_text(), button._mark_office_tooltip)
+                button.emit("clicked")
+            self.assertEqual(len(called), 3)
+        finally:
+            win.close()
+
+    def test_toolbar_overflow_chevron_follows_visible_groups(self) -> None:
+        """Trailing commands hide behind mo_hide-icons until they fit again."""
+        win = self._window()
+        try:
+            full = win._toolbar_full_width
+            spell_check = win._toolbar_groups[-1][-1]
+
+            win._apply_toolbar_overflow(full)
+            self.assertIsNone(win._toolbar_chevron_button)
+            self.assertEqual(win._toolbar_hidden, [])
+            self.assertTrue(all(box.get_visible() for box in win._toolbar_group_boxes))
+            self.assertEqual(spell_check._mark_office_icon_name, "mo_spell-check")
+
+            win._apply_toolbar_overflow(full - 100)
+            chevron = win._toolbar_chevron_button
+            self.assertIsNotNone(chevron)
+            assert chevron is not None
+            self.assertLess(
+                sum(button.get_visible() for button in win._toolbar_buttons),
+                len(win._toolbar_buttons),
+            )
+            self.assertEqual(chevron._mark_office_icon_name, "mo_hide-icons")
+            self.assertEqual(
+                Path(chevron._mark_office_icon_file).name, "mo_hide-icons.svg"
+            )
+            self.assertTrue(chevron._mark_office_overflow_open)
+            self.assertEqual(chevron.get_tooltip_text(), "More Commands")
+            self.assertFalse(spell_check.get_visible())
+            self.assertIn(
+                "mo_spell-check",
+                [button._mark_office_icon_name for button, _ in win._toolbar_hidden],
+            )
+
+            win._apply_toolbar_overflow(full - 50)
+            chevron = win._toolbar_chevron_button
+            self.assertIsNotNone(chevron)
+            assert chevron is not None
+            self.assertEqual(chevron._mark_office_icon_name, "mo_hide-icons")
+            self.assertFalse(spell_check.get_visible())
+
+            win._apply_toolbar_overflow(full)
+            self.assertIsNone(win._toolbar_chevron_button)
+            self.assertEqual(win._toolbar_hidden, [])
+            self.assertEqual(spell_check._mark_office_icon_name, "mo_spell-check")
+            self.assertEqual(spell_check.get_tooltip_text(), "Spell Check... (F7)")
+        finally:
+            win.close()
+
+    def test_overflow_chevron_opens_hidden_command_menu(self) -> None:
+        """Clicking the chevron opens a popover with icon command buttons."""
+        win = self._window()
+        try:
+            win._apply_toolbar_overflow(win._toolbar_full_width - 100)
+            chevron = win._toolbar_chevron_button
+            assert chevron is not None
+            called: list[str] = []
+            targets = [target for target, _label in win._toolbar_hidden]
+            for button in targets:
+                button._mark_office_callback = lambda button=button: called.append(
+                    str(button._mark_office_icon_name)
+                )
+            chevron.emit("clicked")
+            popover = None
+            child = chevron.get_first_child()
+            while child is not None:
+                if isinstance(child, Gtk.Popover):
+                    popover = child
+                child = child.get_next_sibling()
+            self.assertIsNotNone(popover)
+            assert popover is not None
+            box = popover.get_child()
+            buttons: list[Gtk.Button] = []
+            child = box.get_first_child()
+            while child is not None:
+                if isinstance(child, Gtk.Button):
+                    buttons.append(child)
+                child = child.get_next_sibling()
+            self.assertEqual(len(buttons), len(win._toolbar_hidden))
+            self.assertTrue(
+                all(isinstance(button.get_child(), Gtk.Image) for button in buttons)
+            )
+            self.assertEqual(
+                [str(button.get_tooltip_text()) for button in buttons[:2]],
+                [
+                    str(targets[0]._mark_office_tooltip),
+                    str(targets[1]._mark_office_tooltip),
+                ],
+            )
+            buttons[0].emit("clicked")
+            buttons[1].emit("clicked")
+            self.assertEqual(
+                called,
+                [
+                    str(targets[0]._mark_office_icon_name),
+                    str(targets[1]._mark_office_icon_name),
+                ],
+            )
+        finally:
+            win.close()
+
+    def test_overflow_menu_actions_run_hidden_commands(self) -> None:
+        """Hidden-command buttons run the original toolbar callbacks."""
+        win = self._window()
+        try:
+            win._apply_toolbar_overflow(win._toolbar_full_width - 100)
+            chevron = win._toolbar_chevron_button
+            assert chevron is not None
+            called: list[str] = []
+            targets = [target for target, _label in win._toolbar_hidden]
+            for button in targets:
+                button._mark_office_callback = lambda button=button: called.append(
+                    str(button._mark_office_icon_name)
+                )
+            chevron.emit("clicked")
+            popover = None
+            child = chevron.get_first_child()
+            while child is not None:
+                if isinstance(child, Gtk.Popover):
+                    popover = child
+                child = child.get_next_sibling()
+            assert popover is not None
+            box = popover.get_child()
+            buttons: list[Gtk.Button] = []
+            child = box.get_first_child()
+            while child is not None:
+                if isinstance(child, Gtk.Button):
+                    buttons.append(child)
+                child = child.get_next_sibling()
+            for button in buttons:
+                button.emit("clicked")
+            self.assertEqual(
+                called, [str(button._mark_office_icon_name) for button in targets]
+            )
+        finally:
+            win.close()
+
     def test_window_size_restore_clamping(self) -> None:
         """Saved dimensions restore clamped to valid + monitor bounds."""
-        from mark_office.window import _clamp_dimension, _restored_window_size
+        from mark_office.window import (
+            WINDOW_MIN_WIDTH,
+            _clamp_dimension,
+            _restored_window_size,
+        )
 
         self.assertEqual(_clamp_dimension(1234, 600, 1000), 1000)
         self.assertEqual(_clamp_dimension(100, 600, 1000), 600)
@@ -330,6 +667,15 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
             ),
         ):
             self.assertEqual(_restored_window_size(), (1234, 789))
+        with (
+            unittest.mock.patch(
+                "mark_office.window.load_window_size", return_value=(1000, 700)
+            ),
+            unittest.mock.patch(
+                "mark_office.window.Gdk.Display.get_default", return_value=None
+            ),
+        ):
+            self.assertEqual(_restored_window_size(), (WINDOW_MIN_WIDTH, 700))
 
     def test_clear_formatting_and_convert_txt_match_byte_for_byte(self) -> None:
         """Actual Clear Formatting + Convert->TXT share identical output."""
@@ -598,23 +944,24 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
         finally:
             win.close()
 
-    def test_zoom_percentage(self) -> None:
-        """Zoom percentage syncs dropdown and can reset to 100 percent."""
+    def test_zoom_point_size(self) -> None:
+        """Zoom in/out/reset use 8..24 pt with 1 pt step and default 14 pt."""
         win = self._window()
         try:
-            win._set_zoom_percent(125)
-            self.assertEqual(win._zoom_percent, 125)
-            labels = [
-                win._zoom_dropdown.get_model().get_string(i)
-                for i in range(win._zoom_dropdown.get_model().get_n_items())
-            ]
-            self.assertIn("125%", labels)
-            selected = win._zoom_dropdown.get_selected_item().get_string()
-            self.assertEqual(selected, "125%")
+            self.assertFalse(hasattr(win, "_zoom_dropdown"))
+            win._set_zoom_pt(20)
+            self.assertEqual(win._zoom_pt, 20)
+            self.assertEqual(win.editor_font_size, 20)
+            win._on_zoom_out()
+            self.assertEqual(win._zoom_pt, 19)
+            win._on_zoom_in()
+            self.assertEqual(win._zoom_pt, 20)
             win._on_zoom_reset()
-            self.assertEqual(
-                win._zoom_dropdown.get_selected_item().get_string(), "100%"
-            )
+            self.assertEqual(win._zoom_pt, 14)
+            win._set_zoom_pt(1)
+            self.assertEqual(win._zoom_pt, 8)
+            win._set_zoom_pt(99)
+            self.assertEqual(win._zoom_pt, 24)
         finally:
             win.close()
 
@@ -665,7 +1012,7 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
             win.close()
 
     def test_toolbar_required_order_and_icons(self) -> None:
-        """Required left/additions/order + replacement icons."""
+        """Redesigned toolbar groups, order and Lucide-backed icon names."""
         from gi.repository import Gtk
 
         win = self._window()
@@ -703,44 +1050,44 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
                 children.append(child)
                 child = child.get_next_sibling()
 
-            file_group = children[0]
-            self.assertEqual(
-                icons_in(file_group),
-                [
-                    "new-file",
-                    "open",
-                    "print",
-                    "convert",
+            expected_groups = {
+                0: [
+                    "new-file", "open", "save", "save-as", "convert",
                 ],
-            )
-            self.assertIsInstance(children[1], Gtk.Separator)
-
-            self.assertEqual(
-                icons_in(children[2])[:7],
-                [
-                    "cut",
-                    "copy",
-                    "paste",
-                    "undo",
-                    "redo",
-                    "find",
-                    "replace",
+                2: [
+                    "cut", "copy", "paste", "undo", "redo", "find", "replace",
                 ],
-            )
+                4: ["bold", "italic", "inline-code"],
+                6: ["hyperlink", "image", "table", "horizontal-rule"],
+                8: [
+                    "heading-1", "heading-2", "heading-3", "ordered-list",
+                    "unordered-list", "todo-list", "blockquote", "code-block",
+                ],
+                10: ["add-indent", "remove-indent", "line-break"],
+                12: ["quick-view", "spell-check"],
+            }
+            self.assertEqual(len(children), 13)
+            for index, expected in expected_groups.items():
+                self.assertIsInstance(children[index], Gtk.Box)
+                self.assertEqual(icons_in(children[index]), expected)
+            for index in (1, 3, 5, 7, 9, 11):
+                self.assertIsInstance(children[index], Gtk.Separator)
 
             icons = icons_in(bar)
-            print_index = icons.index("print")
-            self.assertEqual(icons[print_index + 1], "convert")
+            self.assertEqual(
+                icons[icons.index("save") : icons.index("save") + 3],
+                ["save", "save-as", "convert"],
+            )
             redo = icons.index("redo")
-            self.assertEqual(icons[redo + 1], "find")
-            self.assertEqual(icons[redo + 2], "replace")
-            zoom_in = icons.index("zoom-in")
-            self.assertEqual(icons[zoom_in + 1], "quick-view")
-            self.assertIn("blockquote", icons)
-            self.assertIn("code-block", icons)
-            self.assertNotIn("blockquote-old", icons)
-
+            self.assertEqual(icons[redo + 1 : redo + 3], ["find", "replace"])
+            self.assertEqual(icons[-2:], ["quick-view", "spell-check"])
+            for removed in (
+                "mark", "clear-formatting", "print", "blockquote-old",
+                "zoom-in", "zoom-out",
+            ):
+                self.assertNotIn(removed, icons)
             self.assertEqual(icons.count("new-file"), 1)
+            self.assertEqual(icons.count("heading-1"), 1)
         finally:
             win.close()
 
@@ -792,8 +1139,8 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
         finally:
             win.close()
 
-    def test_spell_check_before_clear_formatting_with_adwaita_icon(self) -> None:
-        """Spell Check... precedes Clear Formatting; separator after Code Block."""
+    def test_spell_check_is_last_toolbar_command_with_lucide_icon(self) -> None:
+        """Spell Check is the final toolbar command; separator after Line Break."""
         from gi.repository import Gtk
 
         win = self._window()
@@ -812,13 +1159,7 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
             with unittest.mock.patch.object(win, "_on_spell_check") as on_spell_check:
                 bar = win._build_toolbar()
                 buttons_in(bar)
-                clear_formatting_index = next(
-                    index
-                    for index, button in enumerate(buttons)
-                    if getattr(button, "_mark_office_icon_name", None)
-                    == "mo_clear-formatting"
-                )
-                spell_check = buttons[clear_formatting_index - 2]
+                spell_check = buttons[-1]
                 self.assertEqual(spell_check._mark_office_icon_name, "mo_spell-check")
                 self.assertEqual(spell_check.get_tooltip_text(), "Spell Check... (F7)")
                 icon_path = getattr(spell_check, "_mark_office_icon_file", None)
@@ -846,11 +1187,10 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
                     child = child.get_next_sibling()
 
             ordered_in(bar)
-            blockquote_index = ordered_tokens.index("blockquote")
             self.assertEqual(
-                ordered_tokens[blockquote_index : blockquote_index + 4],
-                ["blockquote", "code-block", "|", "spell-check"],
+                ordered_tokens[-4:], ["line-break", "|", "quick-view", "spell-check"]
             )
+            self.assertNotIn("statistics", ordered_tokens)
 
             app = MarkOfficeApp()
             app.set_application_id("com.github.mark_office.spell_check_toolbar")
@@ -861,8 +1201,8 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
         finally:
             win.close()
 
-    def test_line_break_is_before_clear_formatting_with_hard_break_icon(self) -> None:
-        """Line Break precedes Clear Formatting; inserts hard break; uses SVG."""
+    def test_line_break_command_inserts_hard_break_with_lucide_icon(self) -> None:
+        """Line Break inserts hard break and uses its Lucide SVG."""
         from gi.repository import Gtk
 
         win = self._window()
@@ -880,14 +1220,11 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
                     child = child.get_next_sibling()
 
             buttons_in(bar)
-            clear_formatting_index = next(
-                index
-                for index, button in enumerate(buttons)
-                if getattr(button, "_mark_office_icon_name", None)
-                == "mo_clear-formatting"
+            line_break = next(
+                button
+                for button in buttons
+                if getattr(button, "_mark_office_icon_name", None) == "mo_line-break"
             )
-            line_break = buttons[clear_formatting_index - 1]
-            self.assertEqual(line_break._mark_office_icon_name, "mo_line-break")
             icon_path = getattr(line_break, "_mark_office_icon_file", None)
             self.assertEqual(
                 Path(icon_path or ""),
@@ -926,13 +1263,18 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
         finally:
             win.close()
 
-    def test_bundled_adwaita_icons_are_project_local(self) -> None:
-        """Every referenced command icon has a command-named bundled SVG."""
+    def test_bundled_lucide_icons_are_project_local(self) -> None:
+        """Referenced and bundled command icons match exactly; no unused SVGs."""
         source = "\n".join(
             p.read_text(encoding="utf-8")
             for p in (APP_ROOT / "mark_office").glob("*.py")
         )
         names = set(re.findall(r"_toolbar_button\(\s*\"([a-z0-9-]+)\"", source))
+        names.update(
+            re.findall(
+                r'_set_toolbar_button_icon\([^,]+,\s*"(mo_[a-z0-9_-]+)"', source
+            )
+        )
         names.update(re.findall(r"set_icon_name\(\"(mo_[a-z0-9_-]+)\"", source))
         names.update(re.findall(r"new_from_icon_name\(\"(mo_[a-z0-9_-]+)\"", source))
         names.discard("icon_name")
@@ -940,10 +1282,16 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
         for name in sorted(names):
             resource_name = name if name.startswith("mo_") else f"mo_{name}"
             self.assertTrue((icons_dir / f"{resource_name}.svg").is_file(), name)
+        referenced = {
+            name if name.startswith("mo_") else f"mo_{name}" for name in names
+        }
+        bundled = {icon.stem for icon in icons_dir.glob("*.svg")}
+        self.assertEqual(bundled, referenced)
         for icon in icons_dir.glob("*.svg"):
             self.assertTrue(icon.stem.startswith("mo_"), icon.name)
             self.assertFalse(icon.stem.endswith("-symbolic"), icon.name)
             self.assertEqual(icon.stem, icon.stem.lower(), icon.name)
+        self.assertFalse((APP_ROOT / "assets" / "icon-licenses").exists())
 
     def test_status_bar_font_matches_menu_bar(self) -> None:
         """Status bar uses menu bar font family and size."""
@@ -960,9 +1308,9 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
         status = block(".status-bar")
         self.assertIn("font-family: system-ui", menu)
         self.assertIn("font-family: system-ui", status)
-        self.assertIn("font-size: 13px", menu)
-        self.assertIn("font-size: 13px", menu_button)
-        self.assertIn("font-size: 13px", status)
+        self.assertIn("font-size: 14px", menu)
+        self.assertIn("font-size: 14px", menu_button)
+        self.assertIn("font-size: 14px", status)
 
     def test_document_width_and_right_bottom_scrollbars(self) -> None:
         """Sheet fills at least 90%; right + bottom scrollbars; document margins."""
@@ -980,9 +1328,9 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
             if scroll_width > 0:
                 self.assertGreaterEqual(view_width / scroll_width, 0.90)
             self.assertEqual(view.get_left_margin(), 20)
-            self.assertEqual(view.get_right_margin(), 20)
-            self.assertEqual(view.get_top_margin(), 10)
-            self.assertEqual(view.get_bottom_margin(), 10)
+            self.assertEqual(view.get_right_margin(), 0)
+            self.assertEqual(view.get_top_margin(), 0)
+            self.assertEqual(view.get_bottom_margin(), 0)
             self.assertEqual(view.get_size_request()[0], 0)
             self.assertTrue(view.get_hexpand())
             self.assertEqual(view.get_halign(), Gtk.Align.FILL)
@@ -990,9 +1338,16 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
             policy = scroll.get_policy()
             self.assertEqual(policy[0], Gtk.PolicyType.EXTERNAL)
             self.assertEqual(policy[1], Gtk.PolicyType.EXTERNAL)
-            self.assertEqual(scroll_row.get_first_child(), win._editor._scroll_overlay)
+            self.assertEqual(scroll_row.get_first_child(), win._editor._canvas)
             self.assertEqual(scroll_row.get_last_child(), win._editor._v_scrollbar)
+            self.assertEqual(win._editor._canvas.get_first_child(), win._editor._page)
+            self.assertEqual(
+                win._editor._page.get_first_child(), win._editor._scroll_overlay
+            )
             self.assertEqual(win._editor._scroll_overlay.get_child(), scroll)
+            self.assertEqual(
+                win._editor._column_marker.get_parent(), win._editor._scroll_overlay
+            )
             self.assertEqual(
                 win._editor._v_scrollbar.get_orientation(), Gtk.Orientation.VERTICAL
             )
@@ -1018,11 +1373,13 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
                 css.split("gutterrenderer.line-numbers", 1)[1].split("}", 1)[0],
             )
             canvas_block = css.split(".document-canvas {", 1)[1].split("}", 1)[0]
-            self.assertIn("padding: 0", canvas_block)
+            self.assertIn("padding: 20px 0 0 20px", canvas_block)
+            page_block = css.split(".mark-office-page {", 1)[1].split("}", 1)[0]
+            self.assertIn("padding: 20px 20px 20px 0", page_block)
         finally:
             win.close()
 
-    def test_line_number_field_reserves_five_digits_one_space_and_inset(self) -> None:
+    def test_line_number_field_reserves_six_digits_one_space_and_inset(self) -> None:
         """Right-aligned numbers + app inset retain fixed maximum width."""
         from mark_office.editor import (
             LINE_NUMBER_LEFT_INSET,
@@ -1036,8 +1393,8 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
             assert renderer is not None
             _set_line_renderer_width(renderer)
             rendered_width, _height = renderer.measure_markup(LINE_NUMBER_WIDTH_SAMPLE)
-            self.assertEqual(LINE_NUMBER_WIDTH_SAMPLE, " 99999")
-            self.assertEqual(len(LINE_NUMBER_WIDTH_SAMPLE), 6)
+            self.assertEqual(LINE_NUMBER_WIDTH_SAMPLE, " 999999")
+            self.assertEqual(len(LINE_NUMBER_WIDTH_SAMPLE), 7)
             self.assertEqual(LINE_NUMBER_LEFT_INSET, 4)
             self.assertEqual(renderer.get_size_request()[0], rendered_width)
             self.assertEqual(win._editor._scroll_row.get_margin_start(), 4)
@@ -1048,6 +1405,9 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
         """Document text uses the light palette with no dark overrides."""
         css = (APP_ROOT / "mark_office" / "marks.css").read_text(encoding="utf-8")
         self.assertIn(".mark-office text {\n    background: #ffffff;", css)
+        numbers = css.split("gutterrenderer.line-numbers", 1)[1].split("}", 1)[0]
+        self.assertIn("color: #1f1f1f", numbers)
+        self.assertIn("#dadce0", css)
         self.assertNotIn("window.dark", css)
         self.assertNotIn("#292a2d", css)
 
@@ -1105,17 +1465,25 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
             win.close()
 
     def test_column81_marker_drawing(self) -> None:
-        """Draw 1px dark-gray marker at translated column-81 x + 0.5."""
+        """Draw 1px line-number-colored marker at translated column-81 x + 0.5."""
+        from gi.repository import Gdk
+
+        from mark_office.constants import EDITOR_RULE
         from mark_office.editor import COLUMN_MARGIN, _draw_column_marker
 
         self.assertEqual(COLUMN_MARGIN, 81)
+        self.assertEqual(EDITOR_RULE, "#dadce0")
+        color = Gdk.RGBA()
+        color.parse(EDITOR_RULE)
         ctx = unittest.mock.MagicMock()
         view = unittest.mock.MagicMock()
         marker = unittest.mock.MagicMock()
         view.translate_coordinates.return_value = (12.0, 0.0)
         with unittest.mock.patch("mark_office.editor._column81_x", return_value=10.0):
             _draw_column_marker(marker, ctx, 100, 200, view, marker)
-        ctx.set_source_rgb.assert_called_once_with(0.33, 0.33, 0.33)
+        ctx.set_source_rgba.assert_called_once_with(
+            color.red, color.green, color.blue, color.alpha
+        )
         ctx.set_line_width.assert_called_once_with(1)
         ctx.move_to.assert_called_once_with(12.5, 0)
         ctx.line_to.assert_called_once_with(12.5, 200)
@@ -1161,7 +1529,7 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
         win = self._window()
         try:
             win.editor_font_size = 14
-            win._zoom_percent = 100
+            win._zoom_pt = 14
             win._apply_editor_font()
             provider = win._editor._size_provider
             assert provider is not None
@@ -1192,11 +1560,14 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
         finally:
             win.close()
 
-    def test_readme_adwaita_source(self) -> None:
-        """README records Adwaita Icon Theme source URL."""
+    def test_readme_lucide_source(self) -> None:
+        """README records the Lucide source and no longer mentions Adwaita."""
         readme = (APP_ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("Adwaita Icon Theme", readme)
-        self.assertIn("https://gitlab.gnome.org/GNOME/adwaita-icon-theme", readme)
+        self.assertIn("Lucide", readme)
+        self.assertIn("https://github.com/lucide-icons/lucide", readme)
+        self.assertNotIn("Adwaita Icon Theme", readme)
+        self.assertNotIn("gitlab.gnome.org/GNOME/adwaita-icon-theme", readme)
+        self.assertNotIn("icon-licenses", readme)
 
 
 if __name__ == "__main__":

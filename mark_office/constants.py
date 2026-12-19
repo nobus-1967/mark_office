@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 APP_NAME = "Mark Office"
-VERSION = "0.9.9"
+VERSION = "1.0.0"
 RELEASE = "2026.12"
 
 
@@ -25,6 +25,8 @@ TEMP_MD = "Temp.md"
 EDITOR_BG = "#ffffff"
 EDITOR_FG = "#1f1f1f"
 EDITOR_CANVAS = "#f1f3f4"
+EDITOR_RULE = "#dadce0"  # light gray already used for sheet borders and separators
+EDITOR_FONT_STACK = '"Noto Sans Mono", "Liberation Mono", ui-monospace, monospace'
 
 EMOJIS: list[str] = [
     "joy",

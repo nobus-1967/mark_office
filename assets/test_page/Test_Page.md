@@ -4,10 +4,10 @@ title: Test Page
 author: nobus-1967
 description: Test Page for Mark Office converter.
 keywords: markdown, html5
-published: 2026-12-12
+published: 2026-12-19
 ---
 
-[Test Page, created for Mark Office (ver. 0.9.9)]: #
+[Test Page, created for Mark Office (ver. 1.0.0)]: #
 
 # Heading 1
 
@@ -32,7 +32,7 @@ This is a test page.
 
 ### Heading 3 {#h3-1}
 
-This page was created for `Mark Office` (ver. 0.9.9).
+This page was created for `Mark Office` (ver. 1.0.0).
 
 ###### Heading 6: Formatting the text {#h6-1}
 
@@ -122,4 +122,4 @@ This \*not italic\* is escaped by \\.
 
 [^1]: This is a footnote.
 
-[^2]: 2026-12-12 12:00
+[^2]: 2026-12-19 12:00

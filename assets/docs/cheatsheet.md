@@ -98,9 +98,9 @@
 | Command/Dialog...  | Shortcut           |
 | :---               | :---:              |
 | *Editor Font...*   | `Ctrl+Alt+F`       |
-| *Zoom In*          | `Ctrl+=`, `Ctrl++` |
+| *Zoom In*          | `Ctrl++`           |
 | *Zoom Out*         | `Ctrl+-`           |
-| *Zoom Reset*       | `Ctrl+0`           |
+| *Zoom Reset*       | `Ctrl+=`           |
 | *Quick View*       | `Ctrl+Alt+V`       |
 
 ## Tools

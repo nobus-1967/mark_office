@@ -19,13 +19,15 @@ import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 gi.require_version("GtkSource", "5")
+gi.require_version("PangoCairo", "1.0")
 gi.require_version("WebKit", "6.0")
 
-from gi.repository import Gdk, Gio, GLib, Gtk, GtkSource, Pango, WebKit
+from gi.repository import Gdk, Gio, GLib, Gtk, GtkSource, Pango, PangoCairo, WebKit
 
 from mark_office.constants import (
     APP_NAME,
     CONVERT_FORMATS,
+    EDITOR_FONT_STACK,
     EMOJIS,
     LANGUAGE_CODES,
     LANGUAGE_TAGS,
@@ -53,7 +55,12 @@ from mark_office.dialogs import (
     ask_string,
     show_message,
 )
-from mark_office.editor import Editor
+from mark_office.editor import (
+    EDITOR_LEFT_MARGIN,
+    LINE_NUMBER_LEFT_INSET,
+    LINE_NUMBER_WIDTH_SAMPLE,
+    Editor,
+)
 from mark_office.helpers import (
     add_heading_ids,
     add_toc,
@@ -86,14 +93,73 @@ def _strip_heading_marker(text: str) -> str:
 
 _TABLE_ALIGN_RE = re.compile(r"^:?--+:?$")
 
-ZOOM_PRESETS: tuple[int, ...] = (50, 75, 90, 100, 110, 125, 150, 175, 200, 300)
-ZOOM_MIN = 25
-ZOOM_MAX = 500
+ZOOM_MIN_PT = 8
+ZOOM_MAX_PT = 24
+ZOOM_DEFAULT_PT = 14
+ZOOM_STEP_PT = 1
 
 WINDOW_DEFAULT_WIDTH = 1100
 WINDOW_DEFAULT_HEIGHT = 700
-WINDOW_MIN_WIDTH = 600
 WINDOW_MIN_HEIGHT = 400
+
+TOOLBAR_SPACING = 2
+
+WINDOW_TEXT_COLUMNS = 90
+WINDOW_DEFAULT_FONT_SIZE = 14
+WINDOW_PAGE_RIGHT_PADDING = 20
+WINDOW_SCROLLBAR_WIDTH = 15
+WINDOW_FALLBACK_CHAR_WIDTH = 11
+WINDOW_FALLBACK_GUTTER_WIDTH = 77
+
+
+def _first_font_family(family: str) -> str:
+    """Return the first concrete family of a saved CSS font stack."""
+    for part in family.split(","):
+        name = part.strip().strip('"').strip("'")
+        if name:
+            return name
+    return "monospace"
+
+
+def _pango_pixel_width(text: str, size: int) -> int:
+    """Return the width of *text* in the standard monospace font, in pixels."""
+    try:
+        context = Pango.Context.new()
+        context.set_font_map(PangoCairo.font_map_get_default())
+        layout = Pango.Layout.new(context)
+        description = Pango.FontDescription.new()
+        description.set_family(_first_font_family(EDITOR_FONT_STACK))
+        description.set_size(size * Pango.SCALE)
+        layout.set_font_description(description)
+        layout.set_text(text, -1)
+        return int(layout.get_pixel_size()[0])
+    except Exception:
+        return 0
+
+
+def _window_minimum_width() -> int:
+    """Return the fixed minimum width that fits 90 editor columns."""
+    text_width = _pango_pixel_width(
+        "0" * WINDOW_TEXT_COLUMNS, WINDOW_DEFAULT_FONT_SIZE
+    )
+    if text_width <= 0:
+        text_width = WINDOW_TEXT_COLUMNS * WINDOW_FALLBACK_CHAR_WIDTH
+    gutter_width = _pango_pixel_width(
+        LINE_NUMBER_WIDTH_SAMPLE, WINDOW_DEFAULT_FONT_SIZE
+    )
+    if gutter_width <= 0:
+        gutter_width = WINDOW_FALLBACK_GUTTER_WIDTH
+    return (
+        text_width
+        + gutter_width
+        + LINE_NUMBER_LEFT_INSET
+        + EDITOR_LEFT_MARGIN
+        + WINDOW_PAGE_RIGHT_PADDING
+        + WINDOW_SCROLLBAR_WIDTH
+    )
+
+
+WINDOW_MIN_WIDTH = _window_minimum_width()
 
 
 def _clamp_dimension(value: int, minimum: int, maximum: int | None = None) -> int:
@@ -139,6 +205,44 @@ def _make_filter_store(*filters: Gtk.FileFilter) -> Gio.ListStore:
     return store
 
 
+class _ToolbarLayoutManager(Gtk.LayoutManager):
+    """Box layout that reports no horizontal minimum to the window.
+
+    A normal ``GtkBox`` propagates the minimum width of all its buttons,
+    which kept the window wider than the fixed 90-column minimum.  Overflow
+    already hides trailing groups, so the toolbar itself must not constrain
+    the window width; the delegate still performs the real layout.
+    """
+
+    def __init__(
+        self,
+        orientation: Gtk.Orientation,
+        spacing: int,
+        on_allocate=None,
+    ) -> None:
+        """Wrap a normal box layout with a zero horizontal minimum."""
+        super().__init__()
+        self._delegate = Gtk.BoxLayout()
+        self._delegate.set_orientation(orientation)
+        self._delegate.set_spacing(spacing)
+        self._on_allocate = on_allocate
+
+    def do_measure(self, widget, orientation, for_size):
+        """Return a zero minimum horizontally; keep natural metrics intact."""
+        minimum, natural, min_baseline, nat_baseline = self._delegate.measure(
+            widget, orientation, for_size
+        )
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            return 0, natural, min_baseline, nat_baseline
+        return minimum, natural, min_baseline, nat_baseline
+
+    def do_allocate(self, widget, width, height, baseline):
+        """Lay out visible toolbar children with the wrapped box layout."""
+        self._delegate.allocate(widget, width, height, baseline)
+        if self._on_allocate is not None and width > 0:
+            GLib.idle_add(self._on_allocate, width)
+
+
 def conversion_settings(choice: str) -> tuple[str, str]:
     """Map a Convert... format choice to ``(extension, page_layout)``."""
     if choice.startswith("HTML5"):
@@ -181,6 +285,17 @@ def _file_signature(path: Path) -> tuple[int, int]:
     return stat.st_mtime_ns, stat.st_size
 
 
+def _is_monospace_font(item: object) -> bool:
+    """Accept only monospace Pango families/faces in the font dialog."""
+    if isinstance(item, Pango.FontFamily):
+        family = item
+    elif isinstance(item, Pango.FontFace):
+        family = item.get_family()
+    else:
+        return True
+    return bool(family.is_monospace())
+
+
 class MarkOfficeWindow(Gtk.ApplicationWindow):
     """The main Mark Office application window."""
 
@@ -193,8 +308,7 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
         self.set_size_request(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT)
 
         self._editor_font_family, self.editor_font_size = load_font()
-        self._zoom_percent = 100
-        self._syncing_zoom_dropdown = False
+        self._zoom_pt = max(ZOOM_MIN_PT, min(ZOOM_MAX_PT, self.editor_font_size))
         self.current_file: Path | None = None
         self.is_modified = False
         self._idle_update_pending = False
@@ -206,12 +320,13 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
         self._restore_pending_text()
         self._update_title()
         self.connect("close-request", self._on_close_request)
+        self.connect("map", self._on_window_mapped)
 
     def _build_ui(self) -> None:
         """Assemble Google-Docs-style layout: header, menus, toolbar, page, status.
 
-        Commands exposed in menus and on the toolbar are exactly the commands
-        supported by mark_editor6; keyboard shortcuts are unchanged.
+        Commands exposed in menus and on the toolbar use the editor actions
+        registered by the application; keyboard shortcuts are unchanged.
         """
         header = Gtk.HeaderBar()
         header.add_css_class("docs-header")
@@ -246,7 +361,17 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
         self._menubar.add_css_class("docs-menubar")
         vbox.append(self._menubar)
 
-        vbox.append(self._build_toolbar())
+        self._toolbar = self._build_toolbar()
+        toolbar_scroll = Gtk.ScrolledWindow()
+        toolbar_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.NEVER)
+        toolbar_scroll.set_min_content_width(0)
+        toolbar_scroll.set_propagate_natural_width(False)
+        toolbar_scroll.set_propagate_natural_height(True)
+        toolbar_scroll.set_hexpand(True)
+        toolbar_scroll.set_child(self._toolbar)
+        self._toolbar_container = toolbar_scroll
+        toolbar_scroll.connect("notify::width", self._on_toolbar_width_changed)
+        vbox.append(toolbar_scroll)
 
         self._editor = Editor()
         self._editor.set_vexpand(True)
@@ -266,7 +391,6 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
 
         self._editor.set_font_family(self._editor_font_family)
         self._apply_editor_font()
-        self._update_zoom_dropdown()
 
         self._apply_light_theme()
 
@@ -275,36 +399,275 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
         buf.connect("changed", self._on_editor_changed)
         buf.connect("cursor-moved", self._on_cursor_moved)
 
-    def _toolbar_button(self, icon_name: str, tooltip: str, callback) -> Gtk.Button:
-        """Create a flat icon button for the document toolbar."""
-        btn = Gtk.Button()
-        app_root = Path(__file__).resolve().parent.parent
-        resource_name = icon_name if icon_name.startswith("mo_") else f"mo_{icon_name}"
-        icon_file = app_root / "assets" / "icons" / f"{resource_name}.svg"
-        btn._mark_office_icon_name = resource_name
+    def _set_toolbar_button_icon(self, button: Gtk.Button, icon_name: str) -> None:
+        """Assign a bundled Lucide SVG (or a themed icon) to a toolbar button."""
+        resource_name = (
+            icon_name if icon_name.startswith("mo_") else f"mo_{icon_name}"
+        )
+        icon_file = (
+            Path(__file__).resolve().parent.parent
+            / "assets"
+            / "icons"
+            / f"{resource_name}.svg"
+        )
         if icon_file.is_file():
             image = Gtk.Image.new_from_file(str(icon_file))
             image.set_pixel_size(16)
-            btn.set_child(image)
-            btn._mark_office_icon_file = str(icon_file)
+            button.set_child(image)
         else:
-            btn.set_icon_name(resource_name)
-            btn._mark_office_icon_file = ""
+            button.set_icon_name(resource_name)
+        button._mark_office_icon_name = resource_name
+        button._mark_office_icon_file = str(icon_file) if icon_file.is_file() else ""
+
+    def _toolbar_button(self, icon_name: str, tooltip: str, callback) -> Gtk.Button:
+        """Create a flat icon button whose command can move into overflow."""
+        btn = Gtk.Button()
+        btn._mark_office_callback = callback
+        btn._mark_office_tooltip = tooltip
+        btn._mark_office_original_icon = icon_name
+        btn._mark_office_overflow_open = False
+        self._set_toolbar_button_icon(btn, icon_name)
         btn.set_tooltip_text(tooltip)
         btn.add_css_class("flat")
-        btn.connect("clicked", lambda _b: callback())
+        btn.connect("clicked", self._on_toolbar_button_clicked)
         return btn
 
+    def _on_toolbar_button_clicked(self, button: Gtk.Button) -> None:
+        """Run a toolbar command or show hidden commands for the chevron."""
+        if getattr(button, "_mark_office_overflow_open", False):
+            self._show_toolbar_overflow_menu(button)
+            return
+        self._activate_toolbar_button(button)
+
+    def _activate_toolbar_button(self, button: Gtk.Button) -> None:
+        """Invoke the callback originally attached to a toolbar button."""
+        callback = getattr(button, "_mark_office_callback", None)
+        if callback is not None:
+            callback()
+
+    def _on_window_mapped(self, _window) -> None:
+        """Apply toolbar overflow once the window has a real allocation."""
+        self._on_toolbar_width_changed()
+
+    def _queue_toolbar_overflow(self, width: int) -> None:
+        """Coalesce toolbar allocation updates into one idle overflow pass."""
+        if width == getattr(self, "_last_toolbar_width", 0):
+            return
+        self._pending_toolbar_width = width
+        if self._toolbar_overflow_pending:
+            return
+        self._toolbar_overflow_pending = True
+        GLib.idle_add(self._flush_toolbar_overflow)
+
+    def _flush_toolbar_overflow(self) -> bool:
+        """Apply the latest toolbar allocation width and clear the pending flag."""
+        self._toolbar_overflow_pending = False
+        self._last_toolbar_width = self._pending_toolbar_width
+        self._on_toolbar_width_changed(self._pending_toolbar_width)
+        return False
+
+    def _on_toolbar_width_changed(self, *_args) -> None:
+        """Recompute visible toolbar groups from the available width."""
+        if getattr(self, "_toolbar_applying", False):
+            return
+        available = (
+            _args[0]
+            if _args and isinstance(_args[0], int)
+            else getattr(self, "_toolbar_container", self._toolbar).get_width()
+        )
+        if available > 0:
+            self._apply_toolbar_overflow(available)
+
+    def _toolbar_group_width(self, index: int, visible_buttons: int) -> int:
+        """Return natural width of the first *visible_buttons* of a group."""
+        if visible_buttons <= 0:
+            return 0
+        buttons = self._toolbar_groups[index]
+        width = sum(
+            getattr(button, "_mark_office_toolbar_width", 0)
+            for button in buttons[:visible_buttons]
+        )
+        width += max(0, visible_buttons - 1)
+        return width + getattr(
+            self._toolbar_group_boxes[index], "_mark_office_extra_width", 0
+        )
+
+    def _toolbar_width_with_hidden(self, hidden: int) -> int:
+        """Return toolbar width with the last *hidden* buttons hidden."""
+        if hidden <= 0:
+            return getattr(self, "_toolbar_full_width", 0)
+        visible = [len(group) for group in self._toolbar_groups]
+        remaining = hidden
+        for index in range(len(visible) - 1, -1, -1):
+            take = min(remaining, visible[index])
+            visible[index] -= take
+            remaining -= take
+        width = getattr(self, "_toolbar_padding_width", 0)
+        children = 0
+        for index, count in enumerate(visible):
+            if count:
+                width += self._toolbar_group_width(index, count)
+                children += 1
+            if index < len(visible) - 1 and count and visible[index + 1]:
+                width += getattr(
+                    self._toolbar_separators[index], "_mark_office_toolbar_width", 0
+                )
+                children += 1
+        if children > 1:
+            width += TOOLBAR_SPACING * (children - 1)
+        return width
+
+    def _toolbar_width_for_groups(self, count: int) -> int:
+        """Return natural toolbar width with the first *count* groups visible."""
+        shown = sum(len(group) for group in self._toolbar_groups[:count])
+        return self._toolbar_width_with_hidden(len(self._toolbar_buttons) - shown)
+
+    def _clear_toolbar_chevron(self) -> None:
+        """Restore the icon and tooltip of the previous overflow button."""
+        button = self._toolbar_chevron_button
+        if button is None:
+            return
+        button._mark_office_overflow_open = False
+        self._set_toolbar_button_icon(button, str(button._mark_office_original_icon))
+        button.set_tooltip_text(str(button._mark_office_tooltip))
+        self._toolbar_chevron_button = None
+
+    def _hidden_toolbar_commands(
+        self, buttons: list[Gtk.Button]
+    ) -> list[tuple[Gtk.Button, str]]:
+        """Return ``(button, label)`` pairs for buttons hidden by overflow."""
+        return [
+            (button, str(button._mark_office_tooltip).split(" (")[0].rstrip("."))
+            for button in buttons
+        ]
+
+    def _mark_toolbar_chevron(self, button: Gtk.Button) -> None:
+        """Turn the rightmost visible button into the hidden-commands chevron."""
+        button._mark_office_overflow_open = True
+        self._set_toolbar_button_icon(button, "mo_hide-icons")
+        button.set_tooltip_text("More Commands")
+        self._toolbar_chevron_button = button
+
+    def _apply_toolbar_overflow(self, available_width: int) -> None:
+        """Take buttons off the right edge until the toolbar fits; restore them back."""
+        buttons = self._toolbar_buttons
+        if not buttons:
+            return
+        self._toolbar_applying = True
+        try:
+            hidden_count = 0
+            maximum = len(buttons) - 1
+            while (
+                hidden_count < maximum
+                and self._toolbar_width_with_hidden(hidden_count) > available_width
+            ):
+                hidden_count += 1
+            hidden_buttons = buttons[-hidden_count:] if hidden_count else []
+            hidden_ids = {id(button) for button in hidden_buttons}
+            for button in buttons:
+                button.set_visible(id(button) not in hidden_ids)
+            for index, group in enumerate(self._toolbar_groups):
+                self._toolbar_group_boxes[index].set_visible(
+                    any(button.get_visible() for button in group)
+                )
+            for index, separator in enumerate(self._toolbar_separators):
+                separator.set_visible(
+                    any(button.get_visible() for button in self._toolbar_groups[index])
+                    and any(
+                        button.get_visible()
+                        for button in self._toolbar_groups[index + 1]
+                    )
+                )
+            if not hidden_buttons:
+                self._clear_toolbar_chevron()
+                self._toolbar_hidden = []
+                return
+            chevron = buttons[len(buttons) - hidden_count - 1]
+            if self._toolbar_chevron_button is not chevron:
+                self._clear_toolbar_chevron()
+                self._mark_toolbar_chevron(chevron)
+            self._toolbar_hidden = self._hidden_toolbar_commands(
+                [chevron, *hidden_buttons]
+            )
+        finally:
+            self._toolbar_applying = False
+
+    def _toolbar_command_image(self, button: Gtk.Button) -> Gtk.Image:
+        """Return the original icon image for a toolbar command button."""
+        icon_name = str(getattr(button, "_mark_office_original_icon", ""))
+        resource_name = f"mo_{icon_name}"
+        icon_file = (
+            Path(__file__).resolve().parent.parent
+            / "assets"
+            / "icons"
+            / f"{resource_name}.svg"
+        )
+        if icon_file.is_file():
+            image = Gtk.Image.new_from_file(str(icon_file))
+        else:
+            image = Gtk.Image.new_from_icon_name(resource_name)
+        image.set_pixel_size(16)
+        return image
+
+    def _show_toolbar_overflow_menu(self, button: Gtk.Button) -> None:
+        """Open a popover with the toolbar commands hidden by lack of width."""
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        popover = Gtk.Popover()
+        popover.set_child(box)
+        popover.set_has_arrow(True)
+        popover.set_autohide(True)
+        popover.set_parent(button)
+        popover.connect("closed", self._on_toolbar_popover_closed)
+        for target, label in self._toolbar_hidden:
+            item = Gtk.Button()
+            item.set_child(self._toolbar_command_image(target))
+            item.add_css_class("flat")
+            item.set_halign(Gtk.Align.CENTER)
+            item.set_has_frame(False)
+            item.set_tooltip_text(str(getattr(target, "_mark_office_tooltip", label)))
+            item.connect(
+                "clicked",
+                lambda _btn, target=target, popover=popover: (
+                    popover.popdown(),
+                    self._activate_toolbar_button(target),
+                ),
+            )
+            box.append(item)
+        popover.popup()
+
+    def _on_toolbar_popover_closed(self, popover: Gtk.Popover) -> None:
+        """Detach an overflow popover once it has closed."""
+        popover.unparent()
+
     def _build_toolbar(self) -> Gtk.Widget:
-        """Build a Google-Docs-style toolbar with only mark_editor6 commands."""
+        """Build the redesigned toolbar using the bundled Lucide icon set."""
         bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
         bar.add_css_class("docs-toolbar")
         bar.set_hexpand(True)
+        bar.set_overflow(Gtk.Overflow.HIDDEN)
+        bar.set_size_request(0, -1)
+
+        self._toolbar_groups: list[list[Gtk.Button]] = []
+        self._toolbar_group_boxes: list[Gtk.Box] = []
+        self._toolbar_buttons: list[Gtk.Button] = []
+        self._toolbar_separators: list[Gtk.Separator] = []
+        self._toolbar_chevron_button: Gtk.Button | None = None
+        self._toolbar_hidden: list[tuple[Gtk.Button, str]] = []
+        self._toolbar_applying = False
+        self._pending_toolbar_width = 0
+        self._toolbar_overflow_pending = False
+        self._last_toolbar_width = 0
+        bar.set_layout_manager(
+            _ToolbarLayoutManager(
+                Gtk.Orientation.HORIZONTAL, 2, self._queue_toolbar_overflow
+            )
+        )
 
         def sep() -> Gtk.Separator:
             """Vertical toolbar separator."""
-            s = Gtk.Separator(orientation=Gtk.Orientation.VERTICAL)
-            return s
+            separator = Gtk.Separator(orientation=Gtk.Orientation.VERTICAL)
+            self._toolbar_separators.append(separator)
+            return separator
 
         def group(*buttons: Gtk.Button) -> Gtk.Box:
             """Group of toolbar buttons."""
@@ -312,13 +675,19 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
             box.add_css_class("toolbar-group")
             for btn in buttons:
                 box.append(btn)
+            self._toolbar_groups.append(list(buttons))
+            self._toolbar_group_boxes.append(box)
+            self._toolbar_buttons.extend(buttons)
             return box
 
         bar.append(
             group(
                 self._toolbar_button("new-file", "New File (Ctrl+N)", self._on_new),
                 self._toolbar_button("open", "Open... (Ctrl+O)", self._on_open),
-                self._toolbar_button("print", "Print... (Ctrl+P)", self._on_print),
+                self._toolbar_button("save", "Save (Ctrl+S)", self._on_save),
+                self._toolbar_button(
+                    "save-as", "Save As... (Ctrl+Shift+S)", self._on_save_as
+                ),
                 self._toolbar_button(
                     "convert", "Convert... (Ctrl+E)", self._on_convert
                 ),
@@ -335,41 +704,16 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
                 self._toolbar_button("redo", "Redo (Ctrl+Shift+Z)", self._on_redo),
                 self._toolbar_button("find", "Find... (Ctrl+F)", self._on_find),
                 self._toolbar_button(
-                    "replace",
-                    "Replace... (Ctrl+R)",
-                    self._on_replace,
+                    "replace", "Replace... (Ctrl+R)", self._on_replace
                 ),
             )
         )
-        bar.append(sep())
-
-        zoom_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=1)
-        zoom_box.add_css_class("toolbar-group")
-        zoom_box.append(
-            self._toolbar_button("zoom-out", "Zoom Out (Ctrl+-)", self._on_zoom_out)
-        )
-        self._zoom_dropdown = Gtk.DropDown.new_from_strings(["100%"])
-        self._zoom_dropdown.add_css_class("docs-combo")
-        self._zoom_dropdown.add_css_class("zoom-dropdown")
-        self._zoom_dropdown.set_tooltip_text("Zoom percentage (Ctrl+0 reset)")
-        self._zoom_dropdown.connect("notify::selected", self._on_zoom_dropdown_changed)
-        zoom_box.append(self._zoom_dropdown)
-        zoom_box.append(
-            self._toolbar_button("zoom-in", "Zoom In (Ctrl+=)", self._on_zoom_in)
-        )
-        zoom_box.append(
-            self._toolbar_button(
-                "quick-view", "Quick View (Ctrl+Alt+V)", self._on_quick_view
-            )
-        )
-        bar.append(zoom_box)
         bar.append(sep())
 
         bar.append(
             group(
                 self._toolbar_button("bold", "Bold (Ctrl+B)", self._on_bold),
                 self._toolbar_button("italic", "Italic (Ctrl+I)", self._on_italic),
-                self._toolbar_button("mark", "Mark (Ctrl+Shift+M)", self._on_mark),
                 self._toolbar_button(
                     "inline-code", "Inline Code (Ctrl+K)", self._on_inline_code
                 ),
@@ -383,6 +727,10 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
                     "hyperlink", "Hyperlink... (Ctrl+L)", self._on_hyperlink
                 ),
                 self._toolbar_button(
+                    "image", "Image... (Ctrl+Shift+I)", self._on_image
+                ),
+                self._toolbar_button("table", "Table... (Ctrl+T)", self._on_table),
+                self._toolbar_button(
                     "horizontal-rule",
                     "Horizontal Rule (Ctrl+_)",
                     self._on_horizontal_rule,
@@ -394,50 +742,27 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
         bar.append(
             group(
                 self._toolbar_button(
-                    "image", "Image... (Ctrl+Shift+I)", self._on_image
+                    "heading-1", "H1 (Alt+Ctrl+1)", lambda: self._on_heading(1)
                 ),
-                self._toolbar_button("table", "Table... (Ctrl+T)", self._on_table),
-            )
-        )
-        bar.append(sep())
-
-        bar.append(
-            group(
+                self._toolbar_button(
+                    "heading-2", "H2 (Alt+Ctrl+2)", lambda: self._on_heading(2)
+                ),
+                self._toolbar_button(
+                    "heading-3", "H3 (Alt+Ctrl+3)", lambda: self._on_heading(3)
+                ),
+                self._toolbar_button(
+                    "ordered-list", "Ordered List (Ctrl+G)", self._on_ordered_list
+                ),
                 self._toolbar_button(
                     "unordered-list",
-                    "Unordered List (Ctrl+Shift+G)",
+                    "Unordered List... (Ctrl+Shift+G)",
                     self._on_unordered_list,
                 ),
                 self._toolbar_button(
-                    "ordered-list",
-                    "Ordered List... (Ctrl+G)",
-                    self._on_ordered_list,
+                    "todo-list", "Todo List... (Ctrl+Shift+C)", self._on_todo_list
                 ),
                 self._toolbar_button(
-                    "todo-list",
-                    "Todo List... (Ctrl+Shift+C)",
-                    self._on_todo_list,
-                ),
-                self._toolbar_button(
-                    "add-indent",
-                    "Add Indent (Tab)",
-                    self._on_add_indent,
-                ),
-                self._toolbar_button(
-                    "remove-indent",
-                    "Remove Indent (Shift+Tab)",
-                    self._on_remove_indent,
-                ),
-            )
-        )
-        bar.append(sep())
-
-        bar.append(
-            group(
-                self._toolbar_button(
-                    "blockquote",
-                    "Blockquote (Ctrl+Shift+Q)",
-                    self._on_blockquote,
+                    "blockquote", "Blockquote (Ctrl+Shift+Q)", self._on_blockquote
                 ),
                 self._toolbar_button(
                     "code-block",
@@ -451,23 +776,62 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
         bar.append(
             group(
                 self._toolbar_button(
-                    "spell-check",
-                    "Spell Check... (F7)",
-                    self._on_spell_check,
+                    "add-indent", "Add Indent (Tab)", self._on_add_indent
                 ),
                 self._toolbar_button(
-                    "line-break",
-                    "Line Break (Ctrl+\\)",
-                    self._on_line_break,
+                    "remove-indent", "Remove Indent (Shift+Tab)", self._on_remove_indent
                 ),
                 self._toolbar_button(
-                    "clear-formatting",
-                    "Clear Formatting (Ctrl+Shift+F)",
-                    self._on_clear_formatting,
+                    "line-break", "Line Break (Ctrl+\\)", self._on_line_break
+                ),
+            )
+        )
+        bar.append(sep())
+
+        bar.append(
+            group(
+                self._toolbar_button(
+                    "quick-view", "Quick View (Ctrl+Alt+V)", self._on_quick_view
+                ),
+                self._toolbar_button(
+                    "spell-check", "Spell Check... (F7)", self._on_spell_check
                 ),
             )
         )
 
+        for button in self._toolbar_buttons:
+            button._mark_office_toolbar_width = button.measure(
+                Gtk.Orientation.HORIZONTAL, -1
+            )[1]
+        children: list[Gtk.Widget] = []
+        child = bar.get_first_child()
+        while child is not None:
+            children.append(child)
+            child = child.get_next_sibling()
+        for child in children:
+            child._mark_office_toolbar_width = child.measure(
+                Gtk.Orientation.HORIZONTAL, -1
+            )[1]
+        for index, box in enumerate(self._toolbar_group_boxes):
+            group = self._toolbar_groups[index]
+            button_width = sum(
+                button._mark_office_toolbar_width for button in group
+            )
+            box._mark_office_extra_width = max(
+                0,
+                box._mark_office_toolbar_width
+                - button_width
+                - max(0, len(group) - 1),
+            )
+        full_width = bar.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
+        gaps = TOOLBAR_SPACING * (len(children) - 1)
+        self._toolbar_padding_width = max(
+            0,
+            full_width
+            - sum(child._mark_office_toolbar_width for child in children)
+            - gaps,
+        )
+        self._toolbar_full_width = full_width
         return bar
 
     def _build_menubar_model(self) -> Gio.Menu:
@@ -1656,8 +2020,9 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
         """Open the font chooser to change the editor font family and size."""
         dialog = Gtk.FontDialog()
         dialog.set_title("Choose Editor Font")
+        dialog.set_filter(Gtk.CustomFilter.new(_is_monospace_font))
         font_desc = Pango.FontDescription.from_string(
-            f"{self._editor_font_family} {self.editor_font_size}"
+            f"{_first_font_family(self._editor_font_family)} {self.editor_font_size}"
         )
         dialog.choose_font(self, font_desc, None, self._on_editor_font_response)
 
@@ -1671,7 +2036,9 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
             family = font_desc.get_family()
             size = font_desc.get_size()
             if size > 0:
-                self.editor_font_size = size // Pango.SCALE
+                self._zoom_pt = max(
+                    ZOOM_MIN_PT, min(ZOOM_MAX_PT, size // Pango.SCALE)
+                )
             self._editor_font_family = family
             self._editor.set_font_family(family)
             self._apply_editor_font()
@@ -1690,64 +2057,31 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
         remove_legacy_theme_mode()
 
     def _apply_editor_font(self) -> None:
-        """Apply saved font size scaled by current zoom percentage."""
-        scaled = round(self.editor_font_size * self._zoom_percent / 100)
-        self._editor.set_font_size(max(4, scaled))
+        """Apply the current editor font size in points."""
+        self._zoom_pt = max(ZOOM_MIN_PT, min(ZOOM_MAX_PT, int(self._zoom_pt)))
+        self.editor_font_size = self._zoom_pt
+        self._editor.set_font_size(self._zoom_pt)
 
-    def _set_zoom_percent(self, percent: int) -> None:
-        """Set zoom percentage and rescale the document view."""
-        percent = max(ZOOM_MIN, min(ZOOM_MAX, int(percent)))
-        self._zoom_percent = percent
+    def _set_zoom_pt(self, points: int) -> None:
+        """Set editor zoom/font size in points and rescale the view."""
+        self._zoom_pt = max(ZOOM_MIN_PT, min(ZOOM_MAX_PT, int(points)))
         self._apply_editor_font()
-        self._update_zoom_dropdown()
-
-    def _update_zoom_dropdown(self) -> None:
-        """Sync the zoom dropdown with current percentage."""
-        dropdown = getattr(self, "_zoom_dropdown", None)
-        if dropdown is None:
-            return
-        values = sorted(set(ZOOM_PRESETS) | {self._zoom_percent})
-        labels = [f"{value}%" for value in values]
-        self._syncing_zoom_dropdown = True
-        try:
-            model = Gtk.StringList.new(labels)
-            dropdown.set_model(model)
-            dropdown.set_selected(values.index(self._zoom_percent))
-        finally:
-            self._syncing_zoom_dropdown = False
-
-    def _on_zoom_dropdown_changed(self, dropdown, _pspec) -> None:
-        """Handle zoom percentage chosen in the toolbar dropdown."""
-        if getattr(self, "_syncing_zoom_dropdown", False):
-            return
-        idx = dropdown.get_selected()
-        if idx == Gtk.INVALID_LIST_POSITION:
-            return
-        item = dropdown.get_selected_item()
-        if item is None:
-            return
-        text = item.get_string().strip().rstrip("%")
-        try:
-            percent = int(text)
-        except ValueError:
-            return
-        self._set_zoom_percent(percent)
 
     def _zoom(self, delta: int) -> None:
-        """Change zoom percentage by *delta* percentage points."""
-        self._set_zoom_percent(self._zoom_percent + delta)
+        """Change editor font size by *delta* points."""
+        self._set_zoom_pt(self._zoom_pt + delta)
 
     def _on_zoom_in(self) -> None:
-        """Increase zoom by ten percentage points."""
-        self._zoom(10)
+        """Increase editor font size by one point."""
+        self._zoom(ZOOM_STEP_PT)
 
     def _on_zoom_out(self) -> None:
-        """Decrease zoom by ten percentage points."""
-        self._zoom(-10)
+        """Decrease editor font size by one point."""
+        self._zoom(-ZOOM_STEP_PT)
 
     def _on_zoom_reset(self) -> None:
-        """Reset zoom to 100 percent."""
-        self._set_zoom_percent(100)
+        """Reset editor font size to the default point size."""
+        self._set_zoom_pt(ZOOM_DEFAULT_PT)
 
     def _on_quick_view(self) -> None:
         """Render styled HTML5 in one reused + reloaded quick-view window."""

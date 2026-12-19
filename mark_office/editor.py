@@ -12,15 +12,44 @@ gi.require_version("GtkSource", "5")
 
 from gi.repository import Gdk, GLib, Gtk, GtkSource
 
-from mark_office.constants import EDITOR_BG, EDITOR_CANVAS, EDITOR_FG
+from mark_office.constants import (
+    EDITOR_BG,
+    EDITOR_CANVAS,
+    EDITOR_FG,
+    EDITOR_FONT_STACK,
+    EDITOR_RULE,
+)
 
 COLUMN_MARGIN = 81
+EDITOR_LEFT_MARGIN = 20
 LINE_NUMBER_LEFT_INSET = 4
-LINE_NUMBER_WIDTH_SAMPLE = " 99999"
+LINE_NUMBER_WIDTH_SAMPLE = " 999999"
+
+# Light border gray from the existing UI palette, softer than the near-black digits.
+_COLUMN_MARKER_COLOR = Gdk.RGBA()
+_COLUMN_MARKER_COLOR.parse(EDITOR_RULE)
+
+
+def _css_font_stack(family: str) -> str:
+    """Turn a saved family or CSS font stack into a safe CSS font-family value."""
+    names = [part.strip().strip('"').strip("'") for part in family.split(",")]
+    families = [name for name in names if name]
+    if not families:
+        families = [
+            part.strip().strip('"')
+            for part in EDITOR_FONT_STACK.split(",")
+            if part.strip().strip('"')
+        ]
+    if "monospace" not in families:
+        families.extend(["ui-monospace", "monospace"])
+    return ", ".join(
+        f'"{name}"' if any(char.isspace() for char in name) else name
+        for name in families
+    )
 
 
 def _set_line_renderer_width(renderer: GtkSource.GutterRendererText) -> None:
-    """Reserve one space + five digits in the right-aligned gutter."""
+    """Reserve one space + six digits in the right-aligned gutter."""
     renderer.set_xpad(0)
     renderer.set_xalign(1.0)
     rendered_width, _height = renderer.measure_markup(LINE_NUMBER_WIDTH_SAMPLE)
@@ -85,7 +114,12 @@ def _draw_column_marker(_area, ctx, _width: int, height: int, view, marker) -> N
             return
     else:
         marker_x, _marker_y = translated
-    ctx.set_source_rgb(0.33, 0.33, 0.33)
+    ctx.set_source_rgba(
+        _COLUMN_MARKER_COLOR.red,
+        _COLUMN_MARKER_COLOR.green,
+        _COLUMN_MARKER_COLOR.blue,
+        _COLUMN_MARKER_COLOR.alpha,
+    )
     ctx.set_line_width(1)
     x = marker_x + 0.5
     ctx.move_to(x, 0)
@@ -109,10 +143,12 @@ class Editor(Gtk.Box):
         self._view = GtkSource.View.new_with_buffer(self._buffer)
         self._view.set_show_line_numbers(True)
         self._view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
-        self._view.set_left_margin(20)
-        self._view.set_right_margin(20)
-        self._view.set_top_margin(10)
-        self._view.set_bottom_margin(10)
+        # The fixed white page supplies the 20px frame; the view fills its
+        # interior, so text keeps that gap at every scroll position.
+        self._view.set_left_margin(EDITOR_LEFT_MARGIN)
+        self._view.set_right_margin(0)
+        self._view.set_top_margin(0)
+        self._view.set_bottom_margin(0)
         self._view.set_show_right_margin(False)
         line_renderer = self._view.get_gutter(Gtk.TextWindowType.LEFT).get_first_child()
         self._line_renderer = line_renderer
@@ -141,12 +177,28 @@ class Editor(Gtk.Box):
         self._scroll.set_hexpand(True)
         self._scroll.set_policy(Gtk.PolicyType.EXTERNAL, Gtk.PolicyType.EXTERNAL)
         self._scroll.set_kinetic_scrolling(True)
-        self._scroll.add_css_class("document-canvas")
 
+        # Fixed white page: its padding is the permanent text frame, while the
+        # scrolled window (and therefore the text) is inset inside it.
+        self._page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self._page.add_css_class("mark-office-page")
+        self._page.set_hexpand(True)
+        self._page.set_vexpand(True)
+
+        # The marker overlays only the scroll area, i.e. the white page
+        # interior: it never crosses the margin frame or the gray page offset.
         self._scroll_overlay = Gtk.Overlay()
         self._scroll_overlay.set_child(self._scroll)
         self._scroll_overlay.set_hexpand(True)
         self._scroll_overlay.set_vexpand(True)
+        self._page.append(self._scroll_overlay)
+
+        self._canvas = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self._canvas.add_css_class("document-canvas")
+        self._canvas.set_hexpand(True)
+        self._canvas.set_vexpand(True)
+        self._canvas.append(self._page)
+
         self._column_marker = Gtk.DrawingArea()
         self._column_marker.set_can_target(False)
         self._column_marker.set_hexpand(True)
@@ -181,7 +233,7 @@ class Editor(Gtk.Box):
         self._scroll_row.set_margin_start(LINE_NUMBER_LEFT_INSET)
         self._scroll_row.set_vexpand(True)
         self._scroll_row.set_hexpand(True)
-        self._scroll_row.append(self._scroll_overlay)
+        self._scroll_row.append(self._canvas)
         self._scroll_row.append(self._v_scrollbar)
 
         self._scroll_container = Gtk.Box(
@@ -384,9 +436,8 @@ class Editor(Gtk.Box):
         self._refresh_font_metrics()
 
     def set_font_family(self, family: str) -> None:
-        """Set the editor font family via CSS."""
-        safe = family.replace('"', "").replace("'", "")
-        css = f'.mark-office {{ font-family: "{safe}", ui-monospace, monospace; }}'
+        """Set the editor font family (or monospace stack) via CSS."""
+        css = f".mark-office {{ font-family: {_css_font_stack(family)}; }}"
         if self._family_provider is None:
             self._family_provider = Gtk.CssProvider()
             Gtk.StyleContext.add_provider_for_display(
@@ -438,10 +489,13 @@ class Editor(Gtk.Box):
         """Apply the fixed light editor colors."""
         css = f"""
         .document-canvas {{ background: {EDITOR_CANVAS}; }}
-        .mark-office {{
+        .mark-office-page {{
             background: {EDITOR_BG};
             color: {EDITOR_FG};
         }}
+        .mark-office {{ color: {EDITOR_FG}; }}
+        .mark-office gutterrenderer.line-numbers,
+        .mark-office .line-numbers {{ color: {EDITOR_FG}; }}
         """
         if self._color_provider is None:
             self._color_provider = Gtk.CssProvider()

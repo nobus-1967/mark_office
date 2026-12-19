@@ -1,4 +1,4 @@
-"""Tests for Mark Office 0.9.9 (GTK4)."""
+"""Tests for Mark Office 1.0.0 (GTK4)."""
 
 import os
 import re
@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from mark_office.constants import (
     APP_NAME,
     CONVERT_FORMATS,
+    EDITOR_FONT_STACK,
     RELEASE,
     VERSION,
 )
@@ -76,10 +77,10 @@ class TestAppMetadata(unittest.TestCase):
 
     def test_version(self):
         """VERSION matches the current release."""
-        self.assertEqual(VERSION, "0.9.9")
+        self.assertEqual(VERSION, "1.0.0")
 
     def test_release(self):
-        """RELEASE reports the bundled `0.9.9 (2026.12)` release."""
+        """RELEASE reports the bundled `1.0.0 (2026.12)` release."""
         self.assertEqual(RELEASE, "2026.12")
 
 
@@ -115,8 +116,20 @@ class TestFontStorage(_IsolatedConfigMixin, unittest.TestCase):
     """Verify the editor font family and size persistence."""
 
     def test_default_font(self):
-        """The default editor font is Noto Sans Mono at size 14."""
-        self.assertEqual(load_font(), ("Noto Sans Mono", 14))
+        """The default editor font is the monospace stack at size 14."""
+        self.assertEqual(load_font(), (EDITOR_FONT_STACK, 14))
+
+    def test_font_stack_css(self):
+        """Saved stacks stay intact while a single family gains fallbacks."""
+        from mark_office.editor import _css_font_stack
+
+        self.assertEqual(
+            _css_font_stack(EDITOR_FONT_STACK),
+            '"Noto Sans Mono", "Liberation Mono", ui-monospace, monospace',
+        )
+        self.assertEqual(
+            _css_font_stack("Monospace"), "Monospace, ui-monospace, monospace"
+        )
 
     def test_save_and_load_font(self):
         """Saved font settings round-trip through theme.json."""
@@ -184,7 +197,7 @@ class TestWindowSizeStorage(_IsolatedConfigMixin, unittest.TestCase):
             font_family="",
         )
         self.assertEqual(load_window_size(), (1100, 700))
-        self.assertEqual(load_font(), ("Noto Sans Mono", 14))
+        self.assertEqual(load_font(), (EDITOR_FONT_STACK, 14))
         mh._write_config(window_width=True, window_height=0)
         self.assertEqual(load_window_size(), (1100, 700))
 
@@ -270,6 +283,42 @@ class TestEditor(_IsolatedConfigMixin, unittest.TestCase):
         shortcut_app._setup_shortcuts()
         accelerators = shortcut_app.get_accels_for_action("app.editor-font")
         self.assertIn("<Control><Alt>f", accelerators)
+
+    def test_editor_font_dialog_is_monospace_only(self):
+        """Editor Font dialog filters to monospace families and uses first one."""
+        import gi
+
+        gi.require_version("Gtk", "4.0")
+        gi.require_version("Pango", "1.0")
+        from gi.repository import Gtk, Pango
+
+        from mark_office.window import _first_font_family, _is_monospace_font
+
+        dialog = unittest.mock.MagicMock()
+        self.app._editor_font_family = '"Noto Sans Mono", "Liberation Mono", monospace'
+        with unittest.mock.patch("mark_office.window.Gtk.FontDialog") as dialog_cls:
+            dialog_cls.return_value = dialog
+            self.app._on_editor_font()
+
+        dialog.set_filter.assert_called_once()
+        font_filter = dialog.set_filter.call_args.args[0]
+        self.assertIsInstance(font_filter, Gtk.CustomFilter)
+        description = dialog.choose_font.call_args.args[1]
+        self.assertEqual(description.get_family(), "Noto Sans Mono")
+        self.assertEqual(_first_font_family(""), "monospace")
+        self.assertEqual(
+            _first_font_family("'DejaVu Sans Mono', monospace"), "DejaVu Sans Mono"
+        )
+
+        family = unittest.mock.MagicMock(spec=Pango.FontFamily)
+        family.is_monospace.return_value = True
+        self.assertTrue(_is_monospace_font(family))
+        family.is_monospace.return_value = False
+        self.assertFalse(_is_monospace_font(family))
+        face = unittest.mock.MagicMock(spec=Pango.FontFace)
+        face.get_family.return_value = family
+        self.assertFalse(_is_monospace_font(face))
+        self.assertTrue(_is_monospace_font(object()))
 
     def test_heading(self):
         """Applying a heading level prefixes the line with ## ."""
@@ -537,24 +586,24 @@ class TestEditor(_IsolatedConfigMixin, unittest.TestCase):
         self.assertEqual(widths, {len(formatted[0])})
 
     def test_zoom_in_out(self):
-        """Zoom in increases percentage, zoom out restores it."""
-        percent = self.app._zoom_percent
+        """Zoom in increases point size, zoom out restores it."""
+        size = self.app._zoom_pt
         self.app._on_zoom_in()
-        self.assertEqual(self.app._zoom_percent, percent + 10)
+        self.assertEqual(self.app._zoom_pt, min(24, size + 1))
         self.app._on_zoom_out()
-        self.assertEqual(self.app._zoom_percent, percent)
+        self.assertEqual(self.app._zoom_pt, size)
 
-    def test_zoom_percentage_and_reset(self):
-        """Zoom percentage rescales display and reset returns to 100 percent."""
-        base_size = self.app.editor_font_size
-        self.app._set_zoom_percent(125)
-        self.assertEqual(self.app._zoom_percent, 125)
+    def test_zoom_point_size_and_reset(self):
+        """Zoom size clamps to 8..24 pt and reset returns to 14 pt."""
+        self.app._set_zoom_pt(20)
+        self.assertEqual(self.app._zoom_pt, 20)
         self.app._on_zoom_reset()
-        self.assertEqual(self.app._zoom_percent, 100)
-        self.app._set_zoom_percent(125)
-        self.app._set_zoom_percent(100)
-        self.assertEqual(self.app._zoom_percent, 100)
-        self.assertEqual(base_size, self.app.editor_font_size)
+        self.assertEqual(self.app._zoom_pt, 14)
+        self.app._set_zoom_pt(1)
+        self.assertEqual(self.app._zoom_pt, 8)
+        self.app._set_zoom_pt(99)
+        self.assertEqual(self.app._zoom_pt, 24)
+        self.assertEqual(self.app.editor_font_size, 24)
 
     def test_toggle_theme_removed(self):
         """Toggle Theme is removed and the window stays in light mode."""

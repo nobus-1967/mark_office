@@ -17,6 +17,7 @@ from pathlib import Path
 from mark_office.constants import (
     CACHE_DIR,
     CONFIG_DIR,
+    EDITOR_FONT_STACK,
     TEMP_MD,
     THEME_FILE,
 )
@@ -57,17 +58,18 @@ def remove_legacy_theme_mode() -> None:
 def load_font() -> tuple[str, int]:
     """Load saved editor font family and size from theme.json.
 
-    Returns ``(family, size)`` or the defaults ``("Noto Sans Mono", 14)``.
+    Returns ``(family, size)`` or the default monospace stack at size 14.
+    The saved size is clamped to the supported 8..24 pt editor range.
     """
     data = _read_config()
-    family_value = data.get("font_family", "Noto Sans Mono")
+    family_value = data.get("font_family", EDITOR_FONT_STACK)
     family = (
         family_value
         if isinstance(family_value, str) and family_value.strip()
-        else "Noto Sans Mono"
+        else EDITOR_FONT_STACK
     )
     size = _positive_int(data.get("font_size", 14), 14)
-    return family, size
+    return family, max(8, min(24, size))
 
 
 def save_font(family: str, size: int) -> None:
