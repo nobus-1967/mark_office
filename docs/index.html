@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mark Office — Offline Markdown Editor for Linux & GNOME</title>
+  <meta name="description" content="Desktop Markdown writing suite built with GTK4 and libadwaita, featuring document-style pages, syntax-aware spell checking, and instant local export." />
+  <link rel="icon" type="image/png" href="https://raw.githubusercontent.com/nobus-1967/mark_office/main/assets/images/mark-office.png" />
+  <style>
+    :root {
+      --bg: #0d1117;
+      --bg-secondary: #161b22;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #3b82f6;
+      --accent-hover: #60a5fa;
+      --border: #30363d;
+      --card-shadow: 0 8px 24px rgba(1, 4, 9, 0.6);
+      --code-bg: #1e242c;
+      --radius: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .container {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Header */
+    header {
+      border-bottom: 1px solid var(--border);
+      background: rgba(13, 17, 23, 0.9);
+      backdrop-filter: blur(8px);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    .nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      height: 64px;
+    }
+
+    .logo {
+      font-weight: 700;
+      font-size: 1.2rem;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .logo-icon {
+      width: 28px;
+      height: 28px;
+      object-fit: contain;
+      display: block;
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 24px;
+      font-size: 0.95rem;
+      color: var(--text-muted);
+    }
+
+    .nav-links a:hover {
+      color: var(--text);
+    }
+
+    /* Hero Section */
+    .hero {
+      padding: 72px 0 56px;
+      text-align: center;
+    }
+
+    .version-pill {
+      display: inline-block;
+      padding: 4px 14px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: var(--accent);
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      margin-bottom: 20px;
+    }
+
+    .hero h1 {
+      font-size: clamp(2rem, 5vw, 3.2rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      max-width: 780px;
+      margin: 0 auto 20px;
+    }
+
+    .hero p {
+      font-size: 1.15rem;
+      color: var(--text-muted);
+      max-width: 650px;
+      margin: 0 auto 36px;
+    }
+
+    .actions {
+      display: flex;
+      gap: 14px;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-bottom: 52px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 24px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 1rem;
+      transition: all 0.15s ease;
+      border: 1px solid transparent;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary {
+      background: var(--bg-secondary);
+      border-color: var(--border);
+      color: var(--text);
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--text-muted);
+    }
+
+    /* Preview Window */
+    .preview-window {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--card-shadow);
+      overflow: hidden;
+      max-width: 920px;
+      margin: 0 auto;
+      text-align: left;
+    }
+
+    .window-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+    }
+
+    .dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--border);
+    }
+
+    .window-title {
+      margin-left: 8px;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .preview-content {
+      padding: 16px;
+      background: var(--bg-secondary);
+    }
+
+    .preview-content img {
+      width: 100%;
+      height: auto;
+      border-radius: 8px;
+      display: block;
+    }
+
+    /* Features */
+    .section {
+      padding: 64px 0;
+    }
+
+    .section-title {
+      text-align: center;
+      font-size: 1.85rem;
+      margin-bottom: 40px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 24px;
+    }
+
+    .card {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+    }
+
+    .card-icon {
+      font-size: 1.5rem;
+      margin-bottom: 12px;
+    }
+
+    .card h3 {
+      font-size: 1.15rem;
+      margin-bottom: 8px;
+    }
+
+    .card p {
+      color: var(--text-muted);
+      font-size: 0.95rem;
+    }
+
+    /* Quick Start / Installation */
+    .install-box {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 32px;
+      max-width: 760px;
+      margin: 0 auto;
+    }
+
+    .install-box h3 {
+      margin-bottom: 8px;
+    }
+
+    .install-desc {
+      color: var(--text-muted);
+      font-size: 0.95rem;
+    }
+
+    .install-label {
+      font-size: 0.9rem;
+      font-weight: 600;
+      margin-top: 20px;
+      color: var(--text);
+    }
+
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.88rem;
+      margin-top: 8px;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 32px 0;
+      margin-top: 40px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="container nav">
+      <a href="#" class="logo">
+        <img
+          src="https://raw.githubusercontent.com/nobus-1967/mark_office/main/assets/images/mark-office.png"
+          alt="Mark Office icon"
+          class="logo-icon"
+        />
+        <span>Mark Office</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#install">Quick Start</a>
+        <a href="https://github.com/nobus-1967/mark_office" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero container">
+      <div class="version-pill">v1.0.0 (2026.12) • GNU/Linux & GNOME</div>
+      <h1>Document-style Markdown writing without the cloud</h1>
+      <p>
+        A native GTK4 and libadwaita editor that stores plain Markdown files while giving you
+        a familiar page layout, live preview, syntax-aware spell checking, and instant local export.
+      </p>
+
+      <div class="actions">
+        <a href="https://github.com/nobus-1967/mark_office/releases" class="btn btn-primary" target="_blank" rel="noopener">
+          Download Releases
+        </a>
+        <a href="https://github.com/nobus-1967/mark_office" class="btn btn-secondary" target="_blank" rel="noopener">
+          View on GitHub
+        </a>
+      </div>
+
+      <div class="preview-window">
+        <div class="window-bar">
+          <span class="dot"></span>
+          <span class="dot"></span>
+          <span class="dot"></span>
+          <span class="window-title">Mark Office — Workspace Preview</span>
+        </div>
+        <div class="preview-content">
+          <img
+            src="https://raw.githubusercontent.com/nobus-1967/mark_office/main/assets/images/mark-office-1_0.png"
+            alt="Mark Office desktop interface screenshot"
+          />
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="section container">
+      <h2 class="section-title">Key Capabilities</h2>
+      <div class="grid">
+        <div class="card">
+          <div class="card-icon">📄</div>
+          <h3>Familiar Page Layout</h3>
+          <p>Clean toolbar, menu bar, zoom controls, and document statistics built natively with GTK4 and libadwaita.</p>
+        </div>
+        <div class="card">
+          <div class="card-icon">🔒</div>
+          <h3>100% Local & Private</h3>
+          <p>Zero accounts, telemetry, or internet connections needed. Bundled reference guides work completely offline.</p>
+        </div>
+        <div class="card">
+          <div class="card-icon">✨</div>
+          <h3>Rich Markdown Extensions</h3>
+          <p>Supports GFM tables with footers, task lists, YAML front matter, hidden comments, BCP 47 tags, and ruby annotations.</p>
+        </div>
+        <div class="card">
+          <div class="card-icon">📝</div>
+          <h3>Markdown-Aware Spell Check</h3>
+          <p>Checks prose, headings, and table cells via Hunspell/Enchant while automatically skipping code blocks, URLs, and tags.</p>
+        </div>
+        <div class="card">
+          <div class="card-icon">👁️</div>
+          <h3>Built-in WebKit Preview</h3>
+          <p>Preview rendered pages with embedded CSS3 typography and auto-reload files when modified externally.</p>
+        </div>
+        <div class="card">
+          <div class="card-icon">📤</div>
+          <h3>Multi-Format Export</h3>
+          <p>Convert documents locally to standalone HTML5, plain text, or portrait and landscape PDFs.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="install" class="section container">
+      <div class="install-box">
+        <h3>Quick Start & Build</h3>
+        <p class="install-desc">
+          Requires Python 3.10+, GTK 4.12+, libadwaita 1, GtkSourceView 5, and WebKitGTK 6.0.
+        </p>
+
+        <div class="install-label">1. Clone and run directly from source</div>
+        <pre><code>git clone https://github.com/nobus-1967/mark_office.git
+cd mark_office
+python3 -m mark_office.main</code></pre>
+
+        <div class="install-label">2. Build wheel packages and AppImage</div>
+        <pre><code>python3 -m build --sdist --wheel --no-isolation --outdir dist
+python3 build_appimage.py</code></pre>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      Released under the MIT License •
+      <a href="https://github.com/nobus-1967/mark_office" target="_blank" rel="noopener" style="text-decoration: underline;">nobus-1967/mark_office</a>
+    </div>
+  </footer>
+
+</body>
+</html>
