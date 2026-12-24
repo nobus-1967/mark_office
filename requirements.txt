@@ -1,2 +1,3 @@
+# Python dependencies only. PDF printers (CEF PDF Printer, Chromium, Google Chrome)
+# are external system executables selected via Tools -> Configure PDF Printer...
 PyGObject>=3.50
-chromium

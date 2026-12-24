@@ -1,4 +1,4 @@
-"""Tests for Mark Office 1.0.0 (GTK4)."""
+"""Tests for Mark Office 1.1.0 (GTK4)."""
 
 import os
 import re
@@ -20,7 +20,6 @@ from mark_office.constants import (
     VERSION,
 )
 from mark_office.helpers import (
-    _pdf_html_path,
     add_heading_ids,
     add_toc,
     cleanup_temp_html,
@@ -31,13 +30,23 @@ from mark_office.helpers import (
     load_font,
     load_window_size,
     md_to_html,
-    md_to_pdf,
     md_to_plain,
     regenerate_toc,
-    remove_legacy_theme_mode,
     remove_toc,
     save_font,
     save_window_size,
+)
+from mark_office.pdf_printer import (
+    PDF_PRINTER_CHOICES,
+    _pdf_html_path,
+    find_pdf_printer,
+    load_pdf_printer,
+    load_pdf_printer_command,
+    md_to_pdf,
+    pdf_printer_command,
+    pdf_printer_title,
+    resolve_pdf_printer,
+    save_pdf_printer,
 )
 from mark_office.window import _file_signature, conversion_settings
 
@@ -55,17 +64,17 @@ class _IsolatedConfigMixin:
         """Redirect config and cache dirs to a fresh temporary directory."""
         import mark_office.helpers as mh
 
-        self._orig = (mh.CONFIG_DIR, mh.THEME_FILE, mh.CACHE_DIR)
+        self._orig = (mh.CONFIG_DIR, mh.SETTINGS_FILE, mh.CACHE_DIR)
         self._tmp = Path(tempfile.mkdtemp())
         mh.CONFIG_DIR = self._tmp / ".config"
-        mh.THEME_FILE = mh.CONFIG_DIR / "theme.json"
+        mh.SETTINGS_FILE = mh.CONFIG_DIR / "settings.json"
         mh.CACHE_DIR = self._tmp / ".cache"
 
     def tearDown(self):
         """Restore the original config and cache dirs."""
         import mark_office.helpers as mh
 
-        mh.CONFIG_DIR, mh.THEME_FILE, mh.CACHE_DIR = self._orig
+        mh.CONFIG_DIR, mh.SETTINGS_FILE, mh.CACHE_DIR = self._orig
 
 
 class TestAppMetadata(unittest.TestCase):
@@ -77,10 +86,10 @@ class TestAppMetadata(unittest.TestCase):
 
     def test_version(self):
         """VERSION matches the current release."""
-        self.assertEqual(VERSION, "1.0.0")
+        self.assertEqual(VERSION, "1.1.0")
 
     def test_release(self):
-        """RELEASE reports the bundled `1.0.0 (2026.12)` release."""
+        """RELEASE reports the bundled `1.1.0 (2026.12)` release."""
         self.assertEqual(RELEASE, "2026.12")
 
 
@@ -132,36 +141,31 @@ class TestFontStorage(_IsolatedConfigMixin, unittest.TestCase):
         )
 
     def test_save_and_load_font(self):
-        """Saved font settings round-trip through theme.json."""
+        """Saved font settings round-trip through settings.json."""
         save_font("Monospace", 18)
         self.assertEqual(load_font(), ("Monospace", 18))
 
 
 class TestThemeStorage(_IsolatedConfigMixin, unittest.TestCase):
-    """Verify obsolete appearance mode removal + fixed-light settings."""
+    """Verify fixed-light settings storage in settings.json."""
 
-    def test_legacy_mode_is_removed(self):
-        """Legacy `mode` is removed without discarding other settings."""
+    def test_settings_json_drops_obsolete_mode(self):
+        """Obsolete appearance mode is dropped without losing other settings."""
         import json
 
         import mark_office.helpers as mh
 
         mh.CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-        mh.THEME_FILE.write_text(
-            json.dumps(
-                {
-                    "mode": "dark",
-                    "window_width": 1234,
-                    "font_family": "Monospace",
-                }
-            ),
+        mh.SETTINGS_FILE.write_text(
+            json.dumps({"mode": "dark", "window_width": 1234}),
             encoding="utf-8",
         )
-        remove_legacy_theme_mode()
-        data = mh._read_config()
-        self.assertNotIn("mode", data)
+        save_font("Mono", 16)
+        data = json.loads(mh.SETTINGS_FILE.read_text(encoding="utf-8"))
+        self.assertEqual(data["font_family"], "Mono")
+        self.assertEqual(data["font_size"], 16)
         self.assertEqual(data["window_width"], 1234)
-        self.assertEqual(data["font_family"], "Monospace")
+        self.assertNotIn("mode", data)
 
 
 class TestWindowSizeStorage(_IsolatedConfigMixin, unittest.TestCase):
@@ -172,7 +176,7 @@ class TestWindowSizeStorage(_IsolatedConfigMixin, unittest.TestCase):
         self.assertEqual(load_window_size(), (1100, 700))
 
     def test_roundtrip_preserves_font_and_other_settings(self):
-        """Window size + font family/size share theme.json safely."""
+        """Window size + font family/size share settings.json safely."""
         import mark_office.helpers as mh
 
         save_font("Monospace", 18)
@@ -838,11 +842,150 @@ class TestMarkdownConversion(unittest.TestCase):
         self.assertIn("<h1", html)
 
 
-class TestPDFConversion(unittest.TestCase):
+class TestPDFPrinterConfig(_IsolatedConfigMixin, unittest.TestCase):
+    """Verify PDF printer choice persistence and executable detection."""
+
+    def test_first_choice_is_cef_pdf_printer(self):
+        """CEF PDF Printer is listed first as the recommended backend."""
+        self.assertEqual(
+            PDF_PRINTER_CHOICES,
+            (
+                ("cef-pdf-printer", "CEF PDF Printer"),
+                ("chromium", "Chromium"),
+                ("google-chrome", "Google Chrome"),
+            ),
+        )
+        self.assertEqual(pdf_printer_title("cef-pdf-printer"), "CEF PDF Printer")
+
+    def test_default_unset_and_roundtrip(self):
+        """Printer+command unset by default and persist alongside other settings."""
+        import mark_office.helpers as mh
+
+        self.assertIsNone(load_pdf_printer())
+        self.assertIsNone(load_pdf_printer_command())
+        save_font("Monospace", 18)
+        save_pdf_printer("cef-pdf-printer", "cef-pdf-printer")
+        self.assertEqual(load_pdf_printer(), "cef-pdf-printer")
+        self.assertEqual(load_pdf_printer_command(), "cef-pdf-printer")
+        self.assertEqual(load_font(), ("Monospace", 18))
+        data = mh._read_config()
+        self.assertEqual(data["pdf_printer"], "cef-pdf-printer")
+        self.assertEqual(data["pdf_printer_command"], "cef-pdf-printer")
+
+    def test_invalid_value_is_ignored(self):
+        """Unknown saved printer names do not break startup."""
+        import json
+
+        import mark_office.helpers as mh
+
+        mh.CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        mh.SETTINGS_FILE.write_text(
+            json.dumps({"pdf_printer": "not-a-printer"}), encoding="utf-8"
+        )
+        self.assertIsNone(load_pdf_printer())
+        save_pdf_printer("unknown", "unknown")
+        self.assertIsNone(load_pdf_printer())
+
+    def test_find_pdf_printer_probes_name_variants(self):
+        """Distribution-specific binary names are resolved via shutil.which."""
+        with (
+            unittest.mock.patch(
+                "mark_office.pdf_printer.shutil.which",
+                side_effect=lambda name: "/usr/bin/google-chrome-stable"
+                if name == "google-chrome-stable"
+                else None,
+            ),
+            unittest.mock.patch(
+                "mark_office.pdf_printer.Path.is_file", return_value=False
+            ),
+        ):
+            self.assertEqual(
+                find_pdf_printer("google-chrome"), "google-chrome-stable"
+            )
+            self.assertIsNone(find_pdf_printer("chromium"))
+            self.assertIsNone(find_pdf_printer("cef-pdf-printer"))
+
+    def test_resolve_pdf_printer_errors(self):
+        """Missing configuration and missing executables produce actionable hints."""
+        with self.assertRaisesRegex(RuntimeError, "Tools -> Configure PDF Printer"):
+            resolve_pdf_printer()
+        with unittest.mock.patch(
+            "mark_office.pdf_printer.find_pdf_printer", return_value=None
+        ):
+            with self.assertRaisesRegex(RuntimeError, "Chromium is not installed"):
+                resolve_pdf_printer("chromium")
+            with self.assertRaisesRegex(RuntimeError, "cef-pdf-printer"):
+                resolve_pdf_printer("cef-pdf-printer")
+
+    def test_resolve_pdf_printer_returns_executable(self):
+        """A configured and installed printer resolves to its executable."""
+        save_pdf_printer("chromium", "chromium-browser")
+        with unittest.mock.patch(
+            "mark_office.pdf_printer._is_executable", return_value=True
+        ):
+            self.assertEqual(resolve_pdf_printer(), ("chromium", "chromium-browser"))
+
+
+class TestPDFPrinterCommands(unittest.TestCase):
+    """Verify the command lines built for every supported PDF printer."""
+
+    def test_cef_pdf_printer_keeps_headers_and_selects_orientation(self):
+        """CEF PDF Printer gets only the orientation flag, no --no-header-footer."""
+        output = Path("/tmp/opencode/out.pdf")
+        html = Path("/tmp/opencode/out.html")
+        self.assertEqual(
+            pdf_printer_command(
+                "cef-pdf-printer", "/usr/bin/cef-pdf-printer", output, html
+            ),
+            [
+                "/usr/bin/cef-pdf-printer",
+                str(html),
+                str(output),
+                "--portrait",
+            ],
+        )
+        self.assertEqual(
+            pdf_printer_command(
+                "cef-pdf-printer",
+                "/usr/bin/cef-pdf-printer",
+                output,
+                html,
+                "landscape",
+            ),
+            [
+                "/usr/bin/cef-pdf-printer",
+                str(html),
+                str(output),
+                "--landscape",
+            ],
+        )
+
+    def test_browser_printers_use_headless_args(self):
+        """Chromium and Google Chrome use the headless --print-to-pdf invocation."""
+        output = Path("/tmp/opencode/out.pdf")
+        html = Path("/tmp/opencode/out.html")
+        for printer, executable in (
+            ("chromium", "/usr/bin/chromium"),
+            ("google-chrome", "/usr/bin/google-chrome-stable"),
+        ):
+            self.assertEqual(
+                pdf_printer_command(printer, executable, output, html),
+                [
+                    executable,
+                    "--headless",
+                    "--no-pdf-header-footer",
+                    f"--print-to-pdf={output}",
+                    str(html),
+                ],
+            )
+
+
+class TestPDFConversion(_IsolatedConfigMixin, unittest.TestCase):
     """Verify the two-step HTML5-to-PDF export pipeline."""
 
     def setUp(self):
         """Create a source Markdown file and output path for each test."""
+        super().setUp()
         self.directory = Path(tempfile.mkdtemp())
         self.source = self.directory / "report.md"
         self.source.write_text("# Hello", encoding="utf-8")
@@ -861,14 +1004,21 @@ class TestPDFConversion(unittest.TestCase):
             observed["exists"] = html_path.exists()
             return unittest.mock.MagicMock()
 
-        with unittest.mock.patch(
-            "mark_office.helpers.subprocess.run", side_effect=fake_run
-        ) as run:
+        with (
+            unittest.mock.patch(
+                "mark_office.pdf_printer.find_pdf_printer",
+                return_value="/usr/bin/chromium",
+            ),
+            unittest.mock.patch(
+                "mark_office.pdf_printer.subprocess.run", side_effect=fake_run
+            ) as run,
+        ):
             md_to_pdf(
                 "# Hello",
                 str(self.output),
                 source_file=self.source,
                 page_layout="landscape",
+                printer="chromium",
             )
 
         run.assert_called_once()
@@ -876,7 +1026,7 @@ class TestPDFConversion(unittest.TestCase):
         self.assertEqual(
             args,
             [
-                "chromium",
+                "/usr/bin/chromium",
                 "--headless",
                 "--no-pdf-header-footer",
                 f"--print-to-pdf={self.output.resolve()}",
@@ -888,18 +1038,71 @@ class TestPDFConversion(unittest.TestCase):
         self.assertIn('data-orientation="landscape"', observed["html"])
         self.assertFalse(self.html.exists())
 
-    def test_md_to_pdf_cleans_html_after_chromium_failure(self):
-        """A failed Chromium run still removes the temporary HTML file."""
+    def test_md_to_pdf_uses_cef_printer_from_settings(self):
+        """Saved CEF PDF Printer setting drives the export without header disable."""
+        save_pdf_printer("cef-pdf-printer", "cef-pdf-printer")
+        observed = {}
+
+        def fake_run(args, **_kwargs):
+            """Capture the CEF command and its temporary HTML input."""
+            observed["args"] = args
+            observed["html"] = Path(args[1]).read_text(encoding="utf-8")
+            return unittest.mock.MagicMock()
+
+        with (
+            unittest.mock.patch(
+                "mark_office.pdf_printer._is_executable", return_value=True
+            ),
+            unittest.mock.patch(
+                "mark_office.pdf_printer.subprocess.run", side_effect=fake_run
+            ) as run,
+        ):
+            md_to_pdf(
+                "# Hello",
+                str(self.output),
+                source_file=self.source,
+                page_layout="portrait",
+            )
+
+        run.assert_called_once()
+        self.assertEqual(
+            observed["args"],
+            [
+                "cef-pdf-printer",
+                str(self.html),
+                str(self.output.resolve()),
+                "--portrait",
+            ],
+        )
+        self.assertIn("<h1", observed["html"])
+
+    def test_md_to_pdf_requires_configured_printer(self):
+        """Unconfigured export fails with an actionable configuration hint."""
+        with self.assertRaisesRegex(RuntimeError, "Tools -> Configure PDF Printer"):
+            md_to_pdf("# Hello", str(self.output), source_file=self.source)
+        self.assertFalse(self.html.exists())
+
+    def test_md_to_pdf_cleans_html_after_printer_failure(self):
+        """A failed PDF run still removes the temporary HTML file."""
         error = subprocess.CalledProcessError(
             1, "chromium", output="", stderr="print failed"
         )
         with (
             unittest.mock.patch(
-                "mark_office.helpers.subprocess.run", side_effect=error
+                "mark_office.pdf_printer.find_pdf_printer",
+                return_value="/usr/bin/chromium",
+            ),
+            unittest.mock.patch(
+                "mark_office.pdf_printer.subprocess.run", side_effect=error
             ),
             self.assertRaisesRegex(RuntimeError, "print failed"),
         ):
-            md_to_pdf("# Hello", str(self.output), source_file=self.source)
+            md_to_pdf(
+                "# Hello",
+                str(self.output),
+                source_file=self.source,
+                printer="chromium",
+            )
         self.assertFalse(self.html.exists())
 
     def test_md_to_pdf_uses_fallback_temp_name(self):
@@ -915,10 +1118,21 @@ class TestPDFConversion(unittest.TestCase):
             observed["exists"] = html_path.exists()
             return unittest.mock.MagicMock()
 
-        with unittest.mock.patch(
-            "mark_office.helpers.subprocess.run", side_effect=fake_run
+        with (
+            unittest.mock.patch(
+                "mark_office.pdf_printer.find_pdf_printer",
+                return_value="/usr/bin/chromium",
+            ),
+            unittest.mock.patch(
+                "mark_office.pdf_printer.subprocess.run", side_effect=fake_run
+            ),
         ):
-            md_to_pdf("# Hello", str(self.output), source_file=self.source)
+            md_to_pdf(
+                "# Hello",
+                str(self.output),
+                source_file=self.source,
+                printer="chromium",
+            )
 
         self.assertEqual(observed["path"], fallback)
         self.assertTrue(observed["exists"])
@@ -930,8 +1144,19 @@ class TestPDFConversion(unittest.TestCase):
         fallback = self.directory / "~~report.html"
         self.html.write_text("user data", encoding="utf-8")
         fallback.write_text("fallback data", encoding="utf-8")
-        with self.assertRaises(FileExistsError):
-            md_to_pdf("# Hello", str(self.output), source_file=self.source)
+        with (
+            unittest.mock.patch(
+                "mark_office.pdf_printer.find_pdf_printer",
+                return_value="/usr/bin/chromium",
+            ),
+            self.assertRaises(FileExistsError),
+        ):
+            md_to_pdf(
+                "# Hello",
+                str(self.output),
+                source_file=self.source,
+                printer="chromium",
+            )
         self.assertEqual(self.html.read_text(encoding="utf-8"), "user data")
         self.assertEqual(fallback.read_text(encoding="utf-8"), "fallback data")
 

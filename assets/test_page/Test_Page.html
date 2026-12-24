@@ -6,7 +6,7 @@
     <meta name="description" content="Test Page for Mark Office converter." />
     <meta name="keywords" content="markdown, html5" />
     <title>Test Page</title>
-    <meta name="published" content="2026-12-19" />
+    <meta name="published" content="2026-12-24" />
     <style>
 :root {
   --bg-page: #ffffff;
@@ -32,7 +32,7 @@ body {
   padding: var(--space-base) var(--space-base) var(--space-base) calc(var(--space-base) * 2);
   font-family: var(--font-serif);
   font-size: 16px;
-  line-height: 1.5;
+  line-height: 1.8;
   color: var(--text-main);
   background-color: var(--bg-page);
 }
@@ -40,7 +40,7 @@ h1, h2, h3, h4, h5, h6 {
   margin: 1.3em 0 0.5em;
   font-family: var(--font-sans);
   font-weight: bold;
-  line-height: 1.25;
+  line-height: 1.4;
   overflow-wrap: break-word;
 }
 h1 { font-size: 28px; margin-top: 0; }
@@ -71,7 +71,7 @@ blockquote {
 blockquote > :first-child { margin-top: 0; }
 blockquote > :last-child { margin-bottom: 0; }
 mark {
-  padding: 2px 5px;
+  padding: 1px;
   border-radius: var(--radius-sm);
   background-color: var(--accent-mark);
   color: var(--text-main);
@@ -156,7 +156,7 @@ dd {
   overflow-wrap: break-word;
 }
 code {
-  padding: 2px 5px;
+  padding: 1px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background-color: var(--bg-subtle);
@@ -187,7 +187,8 @@ pre {
   max-width: 100%;
   margin: 1.2em 0;
   padding: 16px var(--code-padding-x);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
   background-color: var(--bg-subtle);
 }
 div.code-lang + pre {
@@ -360,7 +361,7 @@ ruby {
     </style>
   </head>
   <body>
-<!--Test Page, created for Mark Office (ver. 1.0.0)-->
+<!--Test Page, created for Mark Office (ver. 1.1.0)-->
 <h1 id="heading-1">Heading 1</h1>
 <!--TOC: Begin-->
 <h2 id="toc">Table of Contents</h2>
@@ -378,7 +379,7 @@ ruby {
 <h2 id="h2-1">Heading 2</h2>
 <p>This is a test page.</p>
 <h3 id="h3-1">Heading 3</h3>
-<p>This page was created for <code>Mark Office</code> (ver. 1.0.0).</p>
+<p>This page was created for <code>Mark Office</code> (ver. 1.1.0).</p>
 <h6 id="h6-1">Heading 6: Formatting the text</h6>
 <p>This is a paragraph. Any text may be <strong>bold</strong>, <em>italic</em>, <u>underlined</u>, <s>strikethrough (deleted)</s>.</p>
 <p>The text may also be <mark>marked (highlighted)</mark>. And this is <code>a piece of something looks like an inline code</code> inside a regular paragraph.</p>
@@ -487,7 +488,7 @@ and date/time.<sup id="fnref:2"><a href="#fn:2" class="footnote-ref">2</a></sup>
   <hr>
   <ol>
     <li id="fn:1">This is a footnote. <a href="#fnref:1" class="footnote-backref">&uarr;</a></li>
-    <li id="fn:2">2026-12-19 12:00 <a href="#fnref:2" class="footnote-backref">&uarr;</a></li>
+    <li id="fn:2">2026-12-24 12:00 <a href="#fnref:2" class="footnote-backref">&uarr;</a></li>
   </ol>
 </div>
   </body>

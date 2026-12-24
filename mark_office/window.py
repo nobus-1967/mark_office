@@ -16,13 +16,14 @@ from pathlib import Path
 
 import gi
 
+gi.require_version("Adw", "1")
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 gi.require_version("GtkSource", "5")
 gi.require_version("PangoCairo", "1.0")
 gi.require_version("WebKit", "6.0")
 
-from gi.repository import Gdk, Gio, GLib, Gtk, GtkSource, Pango, PangoCairo, WebKit
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk, GtkSource, Pango, PangoCairo, WebKit
 
 from mark_office.constants import (
     APP_NAME,
@@ -45,6 +46,7 @@ from mark_office.dialogs import (
     FuriganaDialog,
     HeaderLinkDialog,
     OrderedListDialog,
+    PDFPrinterDialog,
     ReplaceDialog,
     TableAlignDialog,
     TableDialog,
@@ -69,12 +71,9 @@ from mark_office.helpers import (
     clear_pending_text,
     ensure_cache_dir,
     load_font,
-    load_temp_md,
     load_window_size,
     md_to_html,
-    md_to_pdf,
     regenerate_toc,
-    remove_legacy_theme_mode,
     remove_toc,
     resource_path,
     save_font,
@@ -83,6 +82,16 @@ from mark_office.helpers import (
     save_window_size,
 )
 from mark_office.markdown_to_txt import _format_table_block, markdown_to_txt
+from mark_office.pdf_printer import (
+    find_pdf_printer,
+    load_pdf_printer,
+    md_to_pdf,
+    pdf_printer_candidates,
+    pdf_printer_install_hint,
+    pdf_printer_title,
+    resolve_pdf_printer,
+    save_pdf_printer,
+)
 from mark_office.viewer import QuickViewWindow
 
 
@@ -938,6 +947,7 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
         menubar.append_submenu("View", view_menu)
 
         tools_menu = Gio.Menu()
+        tools_menu.append("Configure PDF Printer...", "app.configure-pdf-printer")
         tools_menu.append("Spell Check...", "app.spell-check")
         tools_menu.append("Statistics", "app.statistics")
         menubar.append_submenu("Tools", tools_menu)
@@ -1231,6 +1241,12 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
         if not choice:
             return
         ext, page_layout = conversion_settings(choice)
+        if ext == ".pdf":
+            try:
+                resolve_pdf_printer()
+            except RuntimeError as exc:
+                show_message(self, "Convert", str(exc), "error")
+                return
 
         f = Gtk.FileFilter()
         f.set_name(
@@ -1269,6 +1285,64 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
             show_message(self, "Convert", str(exc), "error")
             return
         show_message(self, "Convert", "Conversion complete!")
+
+    def _on_configure_pdf_printer(self) -> None:
+        """Open the interactive three-toggle PDF printer selector."""
+        dialog = PDFPrinterDialog(load_pdf_printer(), self._on_pdf_printer_selected)
+        self._pdf_printer_dialog = dialog
+        dialog.connect("closed", lambda _: setattr(self, "_pdf_printer_dialog", None))
+        dialog.present(self)
+
+    def _on_pdf_printer_selected(self, key: str) -> bool:
+        """Detect and save the selected PDF printer, or offer alternatives."""
+        command = find_pdf_printer(key)
+        if command:
+            save_pdf_printer(key, command)
+            show_message(
+                self,
+                "Configure PDF Printer",
+                f"{pdf_printer_title(key)} is configured ({command}).",
+            )
+            return True
+
+        title = pdf_printer_title(key)
+        candidates = ", ".join(pdf_printer_candidates(key))
+        alert = Adw.AlertDialog()
+        alert.set_heading(f"{title} not found")
+        alert.set_body(
+            f"None of these executables were found: {candidates}.\n\n"
+            f"{pdf_printer_install_hint(key)}"
+        )
+        alert.add_response("install", "How to Install")
+        alert.add_response("choose", "Choose Another")
+        alert.add_response("cancel", "Cancel")
+        alert.set_response_appearance("install", Adw.ResponseAppearance.SUGGESTED)
+        alert.connect(
+            "response",
+            lambda _a, response, k=key: self._on_missing_pdf_printer_response(
+                response, k
+            ),
+        )
+        alert.present(self)
+        return False
+
+    def _on_missing_pdf_printer_response(self, response: str, key: str) -> None:
+        """Handle the missing-printer alert (install hint / choose another / cancel)."""
+        dialog = getattr(self, "_pdf_printer_dialog", None)
+        if response == "install":
+            show_message(
+                self,
+                f"Install {pdf_printer_title(key)}",
+                pdf_printer_install_hint(key),
+            )
+            if dialog is not None:
+                dialog.refresh()
+                dialog.present(self)
+        elif response == "choose":
+            if dialog is not None:
+                dialog.present(self)
+        elif response == "cancel" and dialog is not None:
+            dialog.close()
 
     def _cleanup_temp_files(self) -> None:
         """Delete generated temporary files + cached unsaved-buffer file."""
@@ -2045,7 +2119,7 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
             save_font(family, self.editor_font_size)
 
     def _apply_light_theme(self) -> None:
-        """Force the fixed light color scheme and drop legacy theme settings."""
+        """Force the fixed light color scheme."""
         settings = Gtk.Settings.get_default()
         scheme_prop = settings.find_property("gtk-interface-color-scheme")
         if scheme_prop is not None:
@@ -2054,7 +2128,6 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
                 settings.set_property("gtk-interface-color-scheme", scheme_enum.LIGHT)
         elif settings.find_property("gtk-application-prefer-dark-theme") is not None:
             settings.set_property("gtk-application-prefer-dark-theme", False)
-        remove_legacy_theme_mode()
 
     def _apply_editor_font(self) -> None:
         """Apply the current editor font size in points."""
@@ -2150,8 +2223,10 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
 
     def _restore_pending_text(self) -> None:
         """Restore any unsaved text from the previous session (cached temp file)."""
-        text = load_temp_md(None)
-        if text and text.strip():
-            self._editor.set_text(text)
-            self.is_modified = True
-            self._update_title()
+        cache = ensure_cache_dir() / "Temp.md"
+        with contextlib.suppress(OSError, UnicodeDecodeError):
+            text = cache.read_text(encoding="utf-8")
+            if text.strip():
+                self._editor.set_text(text)
+                self.is_modified = True
+                self._update_title()

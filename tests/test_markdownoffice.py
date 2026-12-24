@@ -241,6 +241,7 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
         self.assertIn("<Control>p", accels("print"))
         self.assertIn("<Control><Alt>w", accels("statistics"))
         self.assertIn("<Control>equal", accels("zoom-reset"))
+        self.assertIn("<Control><Alt>p", accels("configure-pdf-printer"))
 
         original = {
             "new": {"<Control>n"},
@@ -303,6 +304,105 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
             self.assertNotIn("app.color", actions)
             self.assertNotIn("app.highlight", actions)
             self.assertNotIn("app.share", actions)
+        finally:
+            win.close()
+
+    def test_tools_menu_configure_pdf_printer_first(self) -> None:
+        """Tools starts with Configure PDF Printer... wired to an action."""
+        win = self._window()
+        try:
+            menubar = win._build_menubar_model()
+            tools = None
+            for i in range(menubar.get_n_items()):
+                if _attr(menubar, i, "label") == "Tools":
+                    tools = menubar.get_item_link(i, "submenu")
+                    break
+            self.assertIsNotNone(tools)
+            self.assertEqual(
+                (_attr(tools, 0, "label"), _attr(tools, 0, "action")),
+                ("Configure PDF Printer...", "app.configure-pdf-printer"),
+            )
+            app = MarkOfficeApp()
+            app.set_application_id("com.github.mark_office.pdf_printer_menu_test")
+            app.register(None)
+            self.assertIn("configure-pdf-printer", app.list_actions())
+            self.assertIn(
+                ("Configure PDF Printer...", "app.configure-pdf-printer"),
+                _walk_menu(menubar),
+            )
+        finally:
+            win.close()
+
+    def test_configure_pdf_printer_dialog_saves_installed_choice(self) -> None:
+        """The three toggles detect and persist the selected installed printer."""
+        from mark_office.pdf_printer import PDF_PRINTER_CHOICES
+
+        win = self._window()
+        try:
+            with (
+                unittest.mock.patch(
+                    "mark_office.window.load_pdf_printer", return_value=None
+                ),
+                unittest.mock.patch(
+                    "mark_office.window.find_pdf_printer",
+                    return_value="cef-pdf-printer",
+                ),
+                unittest.mock.patch("mark_office.window.save_pdf_printer") as save,
+                unittest.mock.patch("mark_office.window.show_message"),
+            ):
+                win._on_configure_pdf_printer()
+                dialog = win._pdf_printer_dialog
+                self.assertIsNotNone(dialog)
+                self.assertEqual(
+                    list(dialog._toggles), [key for key, _ in PDF_PRINTER_CHOICES]
+                )
+                dialog._on_toggle(
+                    dialog._toggles["cef-pdf-printer"], "cef-pdf-printer"
+                )
+                save.assert_called_once_with("cef-pdf-printer", "cef-pdf-printer")
+                dialog.close()
+        finally:
+            win.close()
+
+    def test_configure_pdf_printer_missing_offers_install_or_another(self) -> None:
+        """A missing binary offers installation guidance or another printer."""
+        win = self._window()
+        try:
+            with (
+                unittest.mock.patch(
+                    "mark_office.window.find_pdf_printer", return_value=None
+                ),
+                unittest.mock.patch("mark_office.window.Adw.AlertDialog") as alert_cls,
+            ):
+                accepted = win._on_pdf_printer_selected("cef-pdf-printer")
+                self.assertFalse(accepted)
+                alert = alert_cls.return_value
+                alert.set_heading.assert_called_once_with("CEF PDF Printer not found")
+                responses = [
+                    call.args[0] for call in alert.add_response.call_args_list
+                ]
+                self.assertEqual(responses, ["install", "choose", "cancel"])
+        finally:
+            win.close()
+
+    def test_convert_pdf_without_printer_shows_configuration_hint(self) -> None:
+        """Converting to PDF with no configured printer never opens a save dialog."""
+        win = self._window()
+        try:
+            with (
+                unittest.mock.patch(
+                    "mark_office.pdf_printer._read_config", return_value={}
+                ),
+                unittest.mock.patch("mark_office.window.Gtk.FileDialog") as dialog_cls,
+                unittest.mock.patch("mark_office.window.show_message") as show,
+            ):
+                win._convert_after_choice("PDF file portrait (.pdf)")
+                dialog_cls.assert_not_called()
+                show.assert_called_once()
+                self.assertEqual(show.call_args.args[1], "Convert")
+                self.assertIn(
+                    "Tools -> Configure PDF Printer...", show.call_args.args[2]
+                )
         finally:
             win.close()
 
@@ -1568,6 +1668,8 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
         self.assertNotIn("Adwaita Icon Theme", readme)
         self.assertNotIn("gitlab.gnome.org/GNOME/adwaita-icon-theme", readme)
         self.assertNotIn("icon-licenses", readme)
+        self.assertIn("Configure PDF Printer", readme)
+        self.assertIn("pdf_printer_command", readme)
 
 
 if __name__ == "__main__":

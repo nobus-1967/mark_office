@@ -407,7 +407,7 @@ Empty line after list close => `<!-- -->` preserves whitespace.
 
 Every document produced by the converter contains two `<style>` blocks, stored verbatim in `MarkdownToHTML.DOCUMENT_CSS`. There are no separate portrait or landscape stylesheets. The main block holds the screen and print rules, including `@page`, `@page landscape` and `@media print`; the `media="screen"` block holds screen-only rules such as `accent-color`, `pre { overflow-x: auto; }` and ruby positioning.
 
-Portrait is the default and keeps the standard root element. `page_layout="landscape"` in Python only adds `data-orientation="landscape"` to `<html>`:
+Portrait is the default and keeps the standard root element. `page_layout="landscape"` in Python adds `data-orientation="landscape"` to `<html>` (and `lang="en"` when YAML Front Matter does not specify `lang`):
 
 ```html
 <!doctype html>
@@ -422,15 +422,15 @@ Python API:
 ```python
 from mark_office.markdown_to_html5 import MarkdownToHTML
 
-html = MarkdownToHTML().convert(markdown_text)                           
-html = MarkdownToHTML().convert(markdown_text, "landscape")              
-html = MarkdownToHTML().convert(markdown_text, page_layout="landscape")  
+html = MarkdownToHTML().convert(markdown_text)
+html = MarkdownToHTML().convert(markdown_text, "landscape")
+html = MarkdownToHTML().convert(markdown_text, page_layout="landscape")
 ```
 
 ### `MarkdownToHTML.DOCUMENT_CSS`
 
 ```html
-<style>
+    <style>
 :root {
   --bg-page: #ffffff;
   --bg-subtle: #f5f5f5;
@@ -455,7 +455,7 @@ body {
   padding: var(--space-base) var(--space-base) var(--space-base) calc(var(--space-base) * 2);
   font-family: var(--font-serif);
   font-size: 16px;
-  line-height: 1.5;
+  line-height: 1.8;
   color: var(--text-main);
   background-color: var(--bg-page);
 }
@@ -463,7 +463,7 @@ h1, h2, h3, h4, h5, h6 {
   margin: 1.3em 0 0.5em;
   font-family: var(--font-sans);
   font-weight: bold;
-  line-height: 1.25;
+  line-height: 1.4;
   overflow-wrap: break-word;
 }
 h1 { font-size: 28px; margin-top: 0; }
@@ -494,7 +494,7 @@ blockquote {
 blockquote > :first-child { margin-top: 0; }
 blockquote > :last-child { margin-bottom: 0; }
 mark {
-  padding: 2px 5px;
+  padding: 1px;
   border-radius: var(--radius-sm);
   background-color: var(--accent-mark);
   color: var(--text-main);
@@ -579,7 +579,7 @@ dd {
   overflow-wrap: break-word;
 }
 code {
-  padding: 2px 5px;
+  padding: 1px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background-color: var(--bg-subtle);
@@ -610,7 +610,8 @@ pre {
   max-width: 100%;
   margin: 1.2em 0;
   padding: 16px var(--code-padding-x);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
   background-color: var(--bg-subtle);
 }
 div.code-lang + pre {
@@ -703,7 +704,7 @@ span[lang="ko"] { font-family: "Noto Serif CJK KR", "Source Han Serif KR", serif
   }
 }
 @media print {
-  [data-page_layout="landscape"] {
+  [data-orientation="landscape"] {
     page: landscape;
   }
   body {
@@ -767,8 +768,8 @@ span[lang="ko"] { font-family: "Noto Serif CJK KR", "Source Han Serif KR", serif
     word-break: break-all;
   }
 }
-</style>
-<style media="screen">
+    </style>
+    <style media="screen">
 ol li input[type="checkbox"],
 ul li input[type="checkbox"] {
   accent-color: var(--text-main);
@@ -780,5 +781,5 @@ ruby {
   ruby-position: over;
   ruby-align: space-around;
 }
-</style>
+    </style>
 ```

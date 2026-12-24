@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from datetime import datetime
 
 import gi
@@ -12,6 +13,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gtk
 
 from mark_office.constants import LANGUAGE_TAGS
+from mark_office.pdf_printer import PDF_PRINTER_CHOICES, find_pdf_printer
 
 
 def _make_dialog_box(spacing: int = 8) -> Gtk.Box:
@@ -899,6 +901,77 @@ class ChoiceDialog(Adw.Dialog):
         if idx is not None and idx < model.get_n_items():
             self.result = model.get_string(idx)
         self.close()
+
+
+class PDFPrinterDialog(Adw.Dialog):
+    """Interactive menu with three toggles for choosing the PDF printer."""
+
+    def __init__(
+        self,
+        current: str | None,
+        on_select: Callable[[str], bool],
+    ) -> None:
+        """Initialize printer toggles with their installation status."""
+        super().__init__()
+        self.set_title("Configure PDF Printer")
+        self.set_content_width(420)
+        self._on_select = on_select
+        self._current = current
+        self._updating = False
+        self._toggles: dict[str, Gtk.CheckButton] = {}
+        self._statuses: dict[str, Gtk.Label] = {}
+
+        box = _make_dialog_box(spacing=10)
+        lbl = Gtk.Label(label="Select the program used to export PDF:")
+        lbl.set_xalign(0.0)
+        box.append(lbl)
+
+        group: Gtk.CheckButton | None = None
+        for key, title in PDF_PRINTER_CHOICES:
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+            toggle = Gtk.CheckButton(label=title)
+            if group is not None:
+                toggle.set_group(group)
+            else:
+                group = toggle
+            status = Gtk.Label()
+            status.set_xalign(0.0)
+            status.set_hexpand(True)
+            status.add_css_class("dim-label")
+            self._toggles[key] = toggle
+            self._statuses[key] = status
+            toggle.connect("toggled", self._on_toggle, key)
+            row.append(toggle)
+            row.append(status)
+            box.append(row)
+
+        close_btn = _make_button("Close", lambda _: self.close())
+        box.append(_make_button_box(close_btn))
+        self.set_child(box)
+        self.refresh()
+
+    def refresh(self) -> None:
+        """Update installation status labels and the currently selected toggle."""
+        self._updating = True
+        try:
+            active = self._current or PDF_PRINTER_CHOICES[0][0]
+            for key, _title in PDF_PRINTER_CHOICES:
+                executable = find_pdf_printer(key)
+                self._statuses[key].set_text(
+                    f"installed: {executable}" if executable else "not installed"
+                )
+                self._toggles[key].set_active(key == active)
+        finally:
+            self._updating = False
+
+    def _on_toggle(self, toggle: Gtk.CheckButton, key: str) -> None:
+        """Apply the activated printer choice, restoring state if rejected."""
+        if self._updating or not toggle.get_active():
+            return
+        if self._on_select(key):
+            self._current = key
+        else:
+            self.refresh()
 
 
 class AboutDialog(Adw.Dialog):

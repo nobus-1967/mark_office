@@ -106,6 +106,10 @@ class MarkOfficeApp(Gtk.Application):
         self._add_action("print", lambda a, p: _w() and _w()._on_print())
         self._add_action("convert", lambda a, p: _w() and _w()._on_convert())
         self._add_action("quit", lambda a, p: _w() and _w()._on_quit())
+        self._add_action(
+            "configure-pdf-printer",
+            lambda a, p: _w() and _w()._on_configure_pdf_printer(),
+        )
         self._add_action("spell-check", lambda a, p: _w() and _w()._on_spell_check())
         self._add_action("statistics", lambda a, p: _w() and _w()._on_statistics())
 
@@ -300,6 +304,7 @@ class MarkOfficeApp(Gtk.Application):
             ("app.zoom-out", ["<Control>minus"]),
             ("app.zoom-reset", ["<Control>equal"]),
             ("app.quick-view", ["<Control><Alt>v"]),
+            ("app.configure-pdf-printer", ["<Control><Alt>p"]),
         ]
 
         for action_name, accels in shortcuts:

@@ -91,7 +91,7 @@
 | *YAML Front Matter...* | `Ctrl+Shift+Y` |
 | *Add Indent*           | `Tab`          |
 | *Remove Indent*        | `Shift+Tab`    |
-| *Line Break*           | <code>Ctrl+&#92;</code>       |
+| *Line Break*           | `Ctrl+\\`       |
 
 ## View Settings
 
@@ -105,7 +105,9 @@
 
 ## Tools
 
-| Command/Dialog...  | Shortcut           |
-| :---               | :---:              |
-| *Spell Check...*   | `F7`               |
-| *Statistics*       | `Ctrl+Alt+W`       |
+| Command/Dialog...          | Shortcut     |
+| :---                       | :---:        |
+| *Configure PDF Printer...* | `Ctrl+Alt+P` |
+| *Spell Check...*           | `F7`         |
+| *Statistics*               | `Ctrl+Alt+W` |
+
