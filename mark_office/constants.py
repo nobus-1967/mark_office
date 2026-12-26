@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 APP_NAME = "Mark Office"
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 RELEASE = "2026.12"
 
 

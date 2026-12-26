@@ -13,7 +13,6 @@ from pathlib import Path
 from re import Pattern
 from typing import ClassVar
 
-PAGE_LAYOUTS = ("portrait", "landscape")
 DEFAULT_PAGE_LAYOUT = "portrait"
 _MARKDOWN_TO_HTML5_CSS_PATH = Path(__file__).with_name("markdown_to_html5_document.css")
 

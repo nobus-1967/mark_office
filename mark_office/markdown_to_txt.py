@@ -1,4 +1,4 @@
-"""Convert Markdown to plain-text (TXT) output.
+r"""Convert Markdown to plain-text (TXT) output.
 
 The converter intentionally performs a *formatting-preserving-content* strip:
 Markdown markup is removed while words, links, list numbering, tables and source
@@ -17,6 +17,10 @@ Notable output rules
 * generated TOC blocks are removed;
 * internal `[label](#anchor)` links are reduced to their labels;
 * inline code is wrapped in angle brackets;
+* double angle brackets ``<<...>>`` are preserved;
+* HTML entities and ``:smiley:`` codes are wrapped in angle brackets, except
+  ``&sol;`` -> ``/`` and ``&bsol;`` -> ``\``;
+* subscript ``H~2~O`` -> ``H2O``; superscript ``X^2^`` -> ``X^2``;
 * language markers, header IDs + other inline markup are removed;
 * remove one backslash per contiguous run, preserving Windows-like paths.
 """
@@ -51,6 +55,10 @@ _LANGUAGE_CLOSE_RE = re.compile(r"\{\:\}")
 _HEADER_ID_RE = re.compile(r"\s*\{#[^{}]*\}")
 _HEADER_ID_PAREN_RE = re.compile(r"\s*\(#[^)]*\)\s*$")
 _HTML_TAG_RE = re.compile(r"</?[a-zA-Z][^>]*>")
+_DOUBLE_ANGLE_RE = re.compile(r"<<[^<>\n]+>>|<<<[^<>\n]+>>>")
+_HTML_ENTITY_RE = re.compile(r"&(?:#[0-9]+|#x[0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]+);")
+_LITERAL_ENTITIES: dict[str, str] = {"&sol;": "/", "&bsol;": "\\"}
+_SMILEY_CODE_RE = re.compile(r"(?<![A-Za-z0-9]):[A-Za-z0-9_+\-]+:(?![A-Za-z0-9])")
 _LEADING_LANGUAGE_MARKER_RE = re.compile(r"^\{\:\s*[a-zA-Z0-9-]+\}\s+", re.UNICODE)
 
 
@@ -75,7 +83,7 @@ _INLINE_STRIP_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\*(.*?)\*"), r"\1"),
     (re.compile(r"(?<![\w\\])_(?=\S)(.+?)(?<=\S)_(?!\w)"), r"\1"),
     (re.compile(r"\~(.*?)\~"), r"\1"),
-    (re.compile(r"\^(.*?)\^"), r"\1"),
+    (re.compile(r"\^(.*?)\^"), r"^\1"),
 )
 
 _ALIGNMENT_CELL_RE = re.compile(r"^:?-+:?$")
@@ -185,11 +193,25 @@ def _strip_inline(text: str) -> str:
     """Remove inline Markdown markup while preserving visible content."""
     text = _remove_language_markers(text)
     code_spans: dict[str, str] = {}
+    protected_tokens: dict[str, str] = {}
+    literal_tokens: dict[str, str] = {}
 
     def protect_code(match: re.Match[str]) -> str:
         """Protect inline-code contents while other markup is removed."""
         key = f"\x00CODE{len(code_spans)}\x00"
         code_spans[key] = match.group(1)
+        return key
+
+    def protect_token(value: str) -> str:
+        """Protect a literal token from inline markup and HTML stripping."""
+        key = f"\x00TOKEN{len(protected_tokens)}\x00"
+        protected_tokens[key] = value
+        return key
+
+    def protect_literal(value: str) -> str:
+        """Protect a visible entity character from backslash cleanup."""
+        key = f"\x00LITERAL{len(literal_tokens)}\x00"
+        literal_tokens[key] = value
         return key
 
     text = _CODE_SPAN_RE.sub(protect_code, text)
@@ -215,6 +237,20 @@ def _strip_inline(text: str) -> str:
     text = _FOOTNOTE_REF_RE.sub(r"[\1]", text)
     text = _RUBY_RE.sub(r"\1(\2)", text)
 
+    # Preserve double angle brackets and protect entities/smileys from stripping.
+    text = _DOUBLE_ANGLE_RE.sub(lambda m: protect_token(m.group(0)), text)
+
+    def replace_entity(match: re.Match[str]) -> str:
+        """Wrap an entity in angle brackets, except visible slash/backslash."""
+        entity = match.group(0)
+        literal = _LITERAL_ENTITIES.get(entity)
+        if literal is not None:
+            return protect_literal(literal)
+        return protect_token(f"<{entity}>")
+
+    text = _HTML_ENTITY_RE.sub(replace_entity, text)
+    text = _SMILEY_CODE_RE.sub(lambda m: protect_token(f"<{m.group(0)}>"), text)
+
     for pattern, replacement in _INLINE_STRIP_RULES:
         previous = None
 
@@ -228,11 +264,15 @@ def _strip_inline(text: str) -> str:
 
     for key, value in link_dests.items():
         text = text.replace(key, value)
+    for key, value in protected_tokens.items():
+        text = text.replace(key, value)
     for key, value in code_spans.items():
         value = _remove_language_markers(value)
         text = text.replace(key, f"<{value}>")
 
     text = _remove_first_backslash(text)
+    for key, value in literal_tokens.items():
+        text = text.replace(key, value)
     return text
 
 

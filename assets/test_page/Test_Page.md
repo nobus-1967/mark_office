@@ -4,10 +4,10 @@ title: Test Page
 author: nobus-1967
 description: Test Page for Mark Office converter.
 keywords: markdown, html5
-published: 2026-12-24
+published: 2026-12-25
 ---
 
-[Test Page, created for Mark Office (ver. 1.1.0)]: #
+[Test Page, created for Mark Office (ver. 1.1.1)]: #
 
 # Heading 1
 
@@ -32,7 +32,7 @@ This is a test page.
 
 ### Heading 3 {#h3-1}
 
-This page was created for `Mark Office` (ver. 1.1.0).
+This page was created for `Mark Office` (ver. 1.1.1).
 
 ###### Heading 6: Formatting the text {#h6-1}
 
@@ -40,7 +40,7 @@ This is a paragraph. Any text may be **bold**, *italic*, ^^underlined^^, ~~strik
 
 The text may also be ==marked (highlighted)==. And this is `a piece of something looks like an inline code` inside a regular paragraph.
 
-You can use superscript (X~2~) or subscript (H^2^O) symbols.
+You can use superscript (X^2^) or subscript (H~2~O) symbols.
 
 And you can add hyperlinks like [Markdown Guide](https://www.markdownguide.org/), footnotes[^1] (LINE BREAK)   
 and date/time.[^2]
@@ -96,13 +96,13 @@ and without it:
 Some text.
 ```
 
-| Product | Qty | Price |
-| :--- | :---: | ---: |
-| Apples | 2 | $3.00 |
-| Bananas | 3 | $1.50 |
-| Cherries | 1 | $4.00 |
-| === | === | === |
-| Total | 6 | $8.50 |
+| Product  | Qty   | Price |
+| :---     | :---: | ---:  |
+| Apples   | 2     | $3.00 |
+| Bananas  | 3     | $1.50 |
+| Cherries | 1     | $4.00 |
+| ===      | ===   | ===   |
+| Total    | 6     | $8.50 |
 
 ![Markdown Image](markdown.png "Markdown Logo")
 
@@ -122,4 +122,4 @@ This \*not italic\* is escaped by \\.
 
 [^1]: This is a footnote.
 
-[^2]: 2026-12-24 12:00
+[^2]: 2026-12-25 12:00

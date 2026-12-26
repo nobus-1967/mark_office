@@ -16,9 +16,8 @@ import sys
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BASE_DIR)
-from mark_office.constants import VERSION
+from mark_office.constants import APP_NAME, VERSION
 
-APP_NAME = "Mark Office"
 PACKAGE_SRC = os.path.join(BASE_DIR, "mark_office")
 ASSETS_SRC = os.path.join(BASE_DIR, "assets")
 ICON_SRC = os.path.join(BASE_DIR, "assets", "images", "mark-office.png")
@@ -78,6 +77,7 @@ def create_appdir() -> None:
         shutil.copytree(
             ASSETS_SRC,
             os.path.join(SHARE_DIR, "assets"),
+            ignore=shutil.ignore_patterns("test_page"),
             dirs_exist_ok=True,
         )
 

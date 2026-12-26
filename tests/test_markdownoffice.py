@@ -333,55 +333,213 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
         finally:
             win.close()
 
-    def test_configure_pdf_printer_dialog_saves_installed_choice(self) -> None:
-        """The three toggles detect and persist the selected installed printer."""
+    def test_configure_pdf_printer_auto_selects_first_installed(self) -> None:
+        """With no saved printer, the first installed option is auto-selected/saved."""
         from mark_office.pdf_printer import PDF_PRINTER_CHOICES
 
         win = self._window()
         try:
+            detected = {
+                "cef-pdf-printer": None,
+                "chromium": "/usr/bin/chromium",
+                "google-chrome": "/usr/bin/google-chrome-stable",
+            }
             with (
                 unittest.mock.patch(
-                    "mark_office.window.load_pdf_printer", return_value=None
+                    "mark_office.window.load_pdf_printer",
+                    return_value=None,
                 ),
                 unittest.mock.patch(
-                    "mark_office.window.find_pdf_printer",
-                    return_value="cef-pdf-printer",
+                    "mark_office.window.detect_pdf_printers", return_value=detected
                 ),
                 unittest.mock.patch("mark_office.window.save_pdf_printer") as save,
-                unittest.mock.patch("mark_office.window.show_message"),
+                unittest.mock.patch("mark_office.window.show_message") as show,
             ):
                 win._on_configure_pdf_printer()
+                save.assert_called_once_with("chromium", "/usr/bin/chromium")
+                show.assert_not_called()
                 dialog = win._pdf_printer_dialog
                 self.assertIsNotNone(dialog)
                 self.assertEqual(
                     list(dialog._toggles), [key for key, _ in PDF_PRINTER_CHOICES]
                 )
-                dialog._on_toggle(
-                    dialog._toggles["cef-pdf-printer"], "cef-pdf-printer"
-                )
-                save.assert_called_once_with("cef-pdf-printer", "cef-pdf-printer")
+                self.assertFalse(dialog._toggles["cef-pdf-printer"].get_sensitive())
+                self.assertTrue(dialog._toggles["chromium"].get_sensitive())
+                self.assertTrue(dialog._toggles["google-chrome"].get_sensitive())
+                self.assertTrue(dialog._toggles["chromium"].get_active())
                 dialog.close()
         finally:
             win.close()
 
-    def test_configure_pdf_printer_missing_offers_install_or_another(self) -> None:
-        """A missing binary offers installation guidance or another printer."""
+    def test_configure_pdf_printer_no_installed_printers_warns(self) -> None:
+        """When no printer is available, a warning is shown and nothing is saved."""
         win = self._window()
         try:
+            detected = {
+                "cef-pdf-printer": None,
+                "chromium": None,
+                "google-chrome": None,
+            }
             with (
                 unittest.mock.patch(
-                    "mark_office.window.find_pdf_printer", return_value=None
+                    "mark_office.window.load_pdf_printer",
+                    return_value=None,
                 ),
-                unittest.mock.patch("mark_office.window.Adw.AlertDialog") as alert_cls,
+                unittest.mock.patch(
+                    "mark_office.window.detect_pdf_printers", return_value=detected
+                ),
+                unittest.mock.patch("mark_office.window.save_pdf_printer") as save,
+                unittest.mock.patch("mark_office.window.show_message") as show,
             ):
-                accepted = win._on_pdf_printer_selected("cef-pdf-printer")
-                self.assertFalse(accepted)
-                alert = alert_cls.return_value
-                alert.set_heading.assert_called_once_with("CEF PDF Printer not found")
-                responses = [
-                    call.args[0] for call in alert.add_response.call_args_list
-                ]
-                self.assertEqual(responses, ["install", "choose", "cancel"])
+                win._on_configure_pdf_printer()
+                self.assertIsNone(getattr(win, "_pdf_printer_dialog", None))
+                save.assert_not_called()
+                show.assert_called_once()
+                self.assertEqual(show.call_args.args[1], "Configure PDF Printer")
+                self.assertIn("No PDF printer is available", show.call_args.args[2])
+        finally:
+            win.close()
+
+    def test_configure_pdf_printer_save_only_installed_choice(self) -> None:
+        """Save persists an installed choice; unavailable choices cannot be saved."""
+        win = self._window()
+        try:
+            detected = {
+                "cef-pdf-printer": "/usr/bin/cef-pdf-printer",
+                "chromium": None,
+                "google-chrome": "/usr/bin/google-chrome-stable",
+            }
+            with (
+                unittest.mock.patch(
+                    "mark_office.window.load_pdf_printer",
+                    return_value="cef-pdf-printer",
+                ),
+                unittest.mock.patch(
+                    "mark_office.window.detect_pdf_printers", return_value=detected
+                ),
+                unittest.mock.patch(
+                    "mark_office.window.find_pdf_printer",
+                    side_effect=lambda key: detected.get(key),
+                ),
+                unittest.mock.patch("mark_office.window.save_pdf_printer") as save,
+                unittest.mock.patch("mark_office.window.show_message") as show,
+            ):
+                win._on_configure_pdf_printer()
+                save.assert_not_called()
+                dialog = win._pdf_printer_dialog
+                self.assertIsNotNone(dialog)
+                self.assertFalse(dialog._toggles["chromium"].get_sensitive())
+                dialog._selected = "google-chrome"
+                dialog._toggles["google-chrome"].set_active(True)
+                save.assert_not_called()  # selection only, no save yet
+                dialog._on_save_clicked(None)
+                save.assert_called_once_with(
+                    "google-chrome", "/usr/bin/google-chrome-stable"
+                )
+                show.assert_not_called()
+
+                # Unavailable selected printer is not saved.
+                save.reset_mock()
+                show.reset_mock()
+                from mark_office.dialogs import PDFPrinterDialog
+
+                dialog2 = PDFPrinterDialog(
+                    "cef-pdf-printer", detected, win._save_selected_pdf_printer
+                )
+                win._pdf_printer_dialog = dialog2
+                dialog2._selected = "chromium"
+                dialog2._on_save_clicked(None)
+                save.assert_not_called()
+                show.assert_called_once()
+                self.assertIn("not installed", show.call_args.args[2])
+
+            # Cancel closes without saving.
+            with (
+                unittest.mock.patch(
+                    "mark_office.window.load_pdf_printer",
+                    return_value="cef-pdf-printer",
+                ),
+                unittest.mock.patch(
+                    "mark_office.window.detect_pdf_printers", return_value=detected
+                ),
+                unittest.mock.patch("mark_office.window.save_pdf_printer") as save,
+            ):
+                win._on_configure_pdf_printer()
+                dialog = win._pdf_printer_dialog
+                assert dialog is not None
+                dialog._selected = "google-chrome"
+                dialog._toggles["google-chrome"].set_active(True)
+                dialog.close()
+                save.assert_not_called()
+        finally:
+            win.close()
+
+    def test_configure_pdf_printer_stale_config_requires_save(self) -> None:
+        """Stale configured printer is not auto-replaced; Save confirms replacement."""
+        win = self._window()
+        try:
+            detected = {
+                "cef-pdf-printer": None,
+                "chromium": "/usr/bin/chromium",
+                "google-chrome": None,
+            }
+            with (
+                unittest.mock.patch(
+                    "mark_office.window.load_pdf_printer",
+                    return_value="cef-pdf-printer",
+                ),
+                unittest.mock.patch(
+                    "mark_office.window.detect_pdf_printers", return_value=detected
+                ),
+                unittest.mock.patch(
+                    "mark_office.window.find_pdf_printer",
+                    side_effect=lambda key: detected.get(key),
+                ),
+                unittest.mock.patch("mark_office.window.save_pdf_printer") as save,
+                unittest.mock.patch("mark_office.window.show_message") as show,
+            ):
+                win._on_configure_pdf_printer()
+                # stale config must not be overwritten automatically
+                save.assert_not_called()
+                show.assert_not_called()
+                dialog = win._pdf_printer_dialog
+                self.assertIsNotNone(dialog)
+                self.assertFalse(dialog._toggles["cef-pdf-printer"].get_sensitive())
+                self.assertTrue(dialog._toggles["chromium"].get_sensitive())
+                self.assertTrue(dialog._toggles["chromium"].get_active())
+                dialog._on_save_clicked(None)
+                save.assert_called_once_with("chromium", "/usr/bin/chromium")
+        finally:
+            win.close()
+
+    def test_configure_pdf_printer_invalid_saved_value_autoselects(self) -> None:
+        """Invalid saved printer value is treated as missing and auto-repaired."""
+        win = self._window()
+        try:
+            detected = {
+                "cef-pdf-printer": "/usr/bin/cef-pdf-printer",
+                "chromium": None,
+                "google-chrome": None,
+            }
+            with (
+                unittest.mock.patch(
+                    "mark_office.window.load_pdf_printer", return_value=None
+                ),
+                unittest.mock.patch(
+                    "mark_office.window.detect_pdf_printers", return_value=detected
+                ),
+                unittest.mock.patch("mark_office.window.save_pdf_printer") as save,
+                unittest.mock.patch("mark_office.window.show_message") as show,
+            ):
+                win._on_configure_pdf_printer()
+                save.assert_called_once_with(
+                    "cef-pdf-printer", "/usr/bin/cef-pdf-printer"
+                )
+                show.assert_not_called()
+                dialog = win._pdf_printer_dialog
+                self.assertIsNotNone(dialog)
+                self.assertTrue(dialog._toggles["cef-pdf-printer"].get_active())
+                dialog.close()
         finally:
             win.close()
 
@@ -1473,7 +1631,7 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
                 css.split("gutterrenderer.line-numbers", 1)[1].split("}", 1)[0],
             )
             canvas_block = css.split(".document-canvas {", 1)[1].split("}", 1)[0]
-            self.assertIn("padding: 20px 0 0 20px", canvas_block)
+            self.assertIn("padding: 20px", canvas_block)
             page_block = css.split(".mark-office-page {", 1)[1].split("}", 1)[0]
             self.assertIn("padding: 20px 20px 20px 0", page_block)
         finally:
@@ -1670,6 +1828,7 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
         self.assertNotIn("icon-licenses", readme)
         self.assertIn("Configure PDF Printer", readme)
         self.assertIn("pdf_printer_command", readme)
+        self.assertIn("`Ctrl+\\`", readme)
 
 
 if __name__ == "__main__":

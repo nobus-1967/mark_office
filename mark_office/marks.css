@@ -98,7 +98,7 @@ window {
 
 .document-canvas {
     background: #f1f3f4;
-    padding: 20px 0 0 20px;
+    padding: 20px;
 }
 
 /* Fixed white sheet. Its padding is the permanent 20px text frame on top,

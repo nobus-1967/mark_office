@@ -248,7 +248,7 @@ class MarkdownToTxtRequirements(unittest.TestCase):
         self.assertEqual(
             output,
             "bold italic bold bold italic italic underline strikethrough "
-            "subscript superscript highlight <inline code> html underline x",
+            "subscript ^superscript highlight <inline code> html underline x",
         )
         self.assertIn("<inline code>", output)
         self.assertNotIn("[inline code]", output)
@@ -259,6 +259,32 @@ class MarkdownToTxtRequirements(unittest.TestCase):
         self.assertNotIn("==", output)
         self.assertNotIn("<u>", output)
         self.assertNotIn("`inline code`", output)
+
+    def test_06b_subscript_and_superscript_plain_text_forms(self) -> None:
+        """Subscript removes markers; superscript keeps a leading caret."""
+        self.assertEqual(markdown_to_txt("H~2~O").strip(), "H2O")
+        self.assertEqual(markdown_to_txt("X^2^").strip(), "X^2")
+        self.assertEqual(markdown_to_txt("E = mc^2^").strip(), "E = mc^2")
+        self.assertEqual(markdown_to_txt("Area^2^ + H~2~O").strip(), "Area^2 + H2O")
+
+    def test_06c_double_angles_entities_and_smileys_preserved(self) -> None:
+        """Double angle brackets stay; entities/smileys become code tokens."""
+        self.assertEqual(markdown_to_txt("<<a>>").strip(), "<<a>>")
+        self.assertEqual(markdown_to_txt("<< hello >>").strip(), "<< hello >>")
+        self.assertEqual(markdown_to_txt("&darr;").strip(), "<&darr;>")
+        self.assertEqual(markdown_to_txt("&#8595;").strip(), "<&#8595;>")
+        self.assertEqual(markdown_to_txt("&#x2193;").strip(), "<&#x2193;>")
+        self.assertEqual(markdown_to_txt(":heart:").strip(), "<:heart:>")
+
+        # Existing behavior remains: real/single-angle HTML tags are stripped.
+        self.assertEqual(markdown_to_txt("<tag>text</tag>").strip(), "text")
+        self.assertEqual(markdown_to_txt("<a>").strip(), "")
+
+        # Avoid false positives in normal text.
+        self.assertEqual(
+            markdown_to_txt("time 10:30:45 maybe?").strip(), "time 10:30:45 maybe?"
+        )
+        self.assertEqual(markdown_to_txt("a & b").strip(), "a & b")
 
     def test_07_toc_block_between_markers_removed(self) -> None:
         """``[TOC: Begin]: #`` … ``[TOC: End]: #`` + content removed."""
@@ -521,6 +547,36 @@ class MarkdownToTxtRequirements(unittest.TestCase):
             rendered_html = md_to_html(source)
             self.assertIn(source, rendered_html)
             self.assertNotIn("\x00WINDOWS", rendered_html)
+
+    def test_16d_literal_slash_and_backslash_entities(self) -> None:
+        r"""``&sol;`` -> ``/``, ``&bsol;`` -> ``\``; other entities stay ``<&...;>``."""
+        cases = (
+            ("&sol;", "/"),
+            ("&bsol;", "\\"),
+            ("Ctrl+&sol;", "Ctrl+/"),
+            ("Ctrl+&bsol;", "Ctrl+\\"),
+            ("a &sol; b &bsol; c", "a / b \\ c"),
+            ("&bsol;&bsol;", "\\\\"),
+        )
+        for source, expected in cases:
+            with self.subTest(source=source):
+                self.assertEqual(markdown_to_txt(source).strip(), expected)
+                self.assertNotIn("<&sol;>", expected)
+                self.assertNotIn("<&bsol;>", expected)
+        wrapped = (
+            "&uarr;",
+            "&darr;",
+            "&nbsp;",
+            "&ldquo;",
+            "&rdquo;",
+            "&#8595;",
+            "&#x2193;",
+        )
+        for entity in wrapped:
+            with self.subTest(entity=entity):
+                self.assertEqual(markdown_to_txt(entity).strip(), f"<{entity}>")
+        self.assertEqual(markdown_to_txt(":heart:").strip(), "<:heart:>")
+        self.assertEqual(markdown_to_txt("<<a>>").strip(), "<<a>>")
 
 
 class IntegrationTests(unittest.TestCase):

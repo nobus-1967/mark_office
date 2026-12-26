@@ -1,10 +1,10 @@
 # Mark Office
 
-![Mark Office Final Release](./assets/images/mark-office-1_0.png)
+![Mark Office Final Release](./assets/images/mark-office-1_1.png)
 
 Based on [`Mark Editor`](https://github.com/nobus-1967/mark_editor).
 
-`Mark Office` version **1.1.0 (2026.12)** is a local Markdown editor built with `Python 3`, `GTK4`, `libadwaita`, `GtkSourceView 5` and `WebKitGTK 6`. It keeps documents as ordinary Markdown while providing a Google Docs-style document page, menu bar and toolbar, zoom, printing, statistics and local HTML5 / PDF / plain-text export.
+`Mark Office` version **1.1.1 (2026.12)** is a local Markdown editor built with `Python 3`, `GTK4`, `libadwaita`, `GtkSourceView 5` and `WebKitGTK 6`. It keeps documents as ordinary Markdown while providing a Google Docs-style document page, menu bar and toolbar, zoom, printing, statistics and local HTML5 / PDF / plain-text export.
 
 No cloud account, telemetry, or internet connection is required for local editing and conversion. The bundled `Full Markdown Functionality Reference` ([Markdown](./assets/docs/markdown-to-html5.md) or [PDF](./assets/docs/markdown-to-html5.pdf)) and `Keyboard Shortcuts Cheat Sheet` ([Markdown](./assets/docs/cheatsheet.md) or [PDF](./assets/docs/cheatsheet.pdf)) are available locally. `Help → Markdown Guide` opens the external [`Markdown Guide`](https://www.markdownguide.org/) resource in the default browser.
 
@@ -113,9 +113,9 @@ python3 build_appimage.py
 
 Outputs are written to `dist/`:
 
-- `mark_office-1.1.0.tar.gz`
-- `mark_office-1.1.0-py3-none-any.whl`
-- `MarkOffice-1.1.0-x86_64.AppImage`
+- `mark_office-1.1.1.tar.gz`
+- `mark_office-1.1.1-py3-none-any.whl`
+- `MarkOffice-1.1.1-x86_64.AppImage`
 
 Building the AppImage uses the bundled `appimagetool` (or `appimagetool` on `PATH`) and requires the GTK4 / libadwaita / GtkSourceView / WebKitGTK runtime libraries. Run the AppImage with `--appimage-extract-and-run` when FUSE is unavailable.
 
@@ -141,35 +141,135 @@ assets/              bundled help, images, test pages
 
 ## Keyboard shortcuts
 
-All original `Mark Editor` shortcuts remain unchanged. The full list is in `assets/docs/cheatsheet.md`. Added commands:
+All original `Mark Editor` shortcuts remain unchanged, plus four Mark Office additions:
+`Print...` (`Ctrl+P`), `Statistics` (`Ctrl+Alt+W` — `Ctrl+Shift+C` is used by Todo List and `Ctrl+Shift+W` by Language Wrapping), `Zoom Reset` (`Ctrl+=`), and `Configure PDF Printer...` (`Ctrl+Alt+P`).
+`Zoom` changes the editor font size from `8 pt` to `24 pt`, default `14 pt`, step `1 pt` (`Ctrl++` in, `Ctrl+-` out, `Ctrl+=` reset).
 
-| Command                    | Shortcut     | Chosen because                                                                   |
-| -------------------------- | ------------ | -------------------------------------------------------------------------------- |
-| Print...                   | `Ctrl+P`     | standard print shortcut; not previously used                                     |
-| Statistics                 | `Ctrl+Alt+W` | `Ctrl+Shift+C` is used by Todo List; `Ctrl+Shift+W` is used by Language Wrapping |
-| Zoom Reset                 | `Ctrl+=`     | standard shortcut for resetting zoom; not previously used                        |
-| Configure PDF Printer...   | `Ctrl+Alt+P` | free in Mark Office and GNOME; quick access to printer setup                     |
+The full list is also bundled in `assets/docs/cheatsheet.md`.
 
-- `Zoom` — editor font size from `8 pt` to `24 pt`, default `14 pt`, step `1 pt`.
-- Zoom shortcuts: `Ctrl++` (in), `Ctrl+-` (out), `Ctrl+=` (reset).
+### File Operations
+
+| Command/Dialog... | Shortcut       |
+| :---              | :---:          |
+| *New File*        | `Ctrl+N`       |
+| *Open...*         | `Ctrl+O`       |
+| *Reopen*          | `Ctrl+Shift+O` |
+| *Save*            | `Ctrl+S`       |
+| *Save As...*      | `Ctrl+Shift+S` |
+| *Print...*        | `Ctrl+P`       |
+| *Convert...*      | `Ctrl+E`       |
+| *Quit*            | `Ctrl+Q`       |
+
+### Edit Operations
+
+| Command/Dialog...  | Shortcut       |
+| :---               | :---:          |
+| *Undo*             | `Ctrl+Z`       |
+| *Redo*             | `Ctrl+Shift+Z` |
+| *Cut*              | `Ctrl+X`       |
+| *Copy*             | `Ctrl+C`       |
+| *Paste*            | `Ctrl+V`       |
+| *Find...*          | `Ctrl+F`       |
+| *Replace...*       | `Ctrl+R`       |
+| *Select All*       | `Ctrl+A`       |
+| *Remove Selection* | `Ctrl+Shift+A` |
+| *Line Up*          | `Ctrl+Up`      |
+| *Line Down*        | `Ctrl+Down`    |
+| *Delete Line*      | `Ctrl+Y`       |
+
+### Basic Formatting Operations
+
+| Command/Dialog...  | Shortcut       |
+| :---               | :---:          |
+| *Bold*             | `Ctrl+B`       |
+| *Italic*           | `Ctrl+I`       |
+| *Underline*        | `Ctrl+U`       |
+| *Strikethrough*    | `Ctrl+D`       |
+| *Subscript*        | `Ctrl+Shift+B` |
+| *Superscript*      | `Ctrl+Shift+P` |
+| *Inline Code*      | `Ctrl+K`       |
+| *Mark*             | `Ctrl+Shift+M` |
+| *Hyperlink...*     | `Ctrl+L`       |
+| *Clear Formatting* | `Ctrl+Shift+F` |
+
+### Advanced Formatting Operations
+
+| Command/Dialog...      | Shortcut       |
+| :---                   | :---:          |
+| *Header ID...*         | `Ctrl+H`       |
+| *Header Link...*       | `Ctrl+Shift+H` |
+| *TOC...*               | `Ctrl+Shift+E` |
+| *Footnote...*          | `Ctrl+Shift+U` |
+| *Date and Time...*     | `Ctrl+Shift+D` |
+| *Language Marker...*   | `Ctrl+W`       |
+| *Language Wrapping...* | `Ctrl+Shift+W` |
+| *Furigana...*          | `Ctrl+Shift+J` |
+| *Special Mark*         | `Ctrl+Shift+L` |
+
+### Basic Text Block Operations
+
+| Command/Dialog...    | Shortcut       |
+| :---                 | :---:          |
+| *Heading 1*          | `Ctrl+Alt+1`   |
+| *Heading 2*          | `Ctrl+Alt+2`   |
+| *Heading 3*          | `Ctrl+Alt+3`   |
+| *Heading 4*          | `Ctrl+Alt+4`   |
+| *Heading 5*          | `Ctrl+Alt+5`   |
+| *Heading 6*          | `Ctrl+Alt+6`   |
+| *Paragraph*          | `Ctrl+Alt+0`   |
+| *Ordered List...*    | `Ctrl+G`       |
+| *Unordered List*     | `Ctrl+Shift+G` |
+| *Definition List...* | `Ctrl+Shift+X` |
+| *Code Block...*      | `Ctrl+Shift+K` |
+| *Blockquote*         | `Ctrl+Shift+Q` |
+| *Table...*           | `Ctrl+T`       |
+| *Add Table Row...*   | `Ctrl+Shift+R` |
+| *Image...*           | `Ctrl+Shift+I` |
+| *Horizontal Rule*    | `Ctrl+_`       |
+
+### Advanced Text Block Operations
+
+| Command/Dialog...      | Shortcut       |
+| :---                   | :---:          |
+| *Todo List...*         | `Ctrl+Shift+C` |
+| *Table Alignment...*   | `Ctrl+Shift+T` |
+| *Balance Table*        | `Ctrl+Shift+N` |
+| *Comment...*           | `Ctrl+M`       |
+| *YAML Front Matter...* | `Ctrl+Shift+Y` |
+| *Add Indent*           | `Tab`          |
+| *Remove Indent*        | `Shift+Tab`    |
+| *Line Break*           | `Ctrl+\`       |
+
+### View Settings
+
+| Command/Dialog...  | Shortcut     |
+| :---               | :---:        |
+| *Editor Font...*   | `Ctrl+Alt+F` |
+| *Zoom In*          | `Ctrl++`     |
+| *Zoom Out*         | `Ctrl+-`     |
+| *Zoom Reset*       | `Ctrl+=`     |
+| *Quick View*       | `Ctrl+Alt+V` |
+
+### Tools
+
+| Command/Dialog...          | Shortcut     |
+| :---                       | :---:        |
+| *Configure PDF Printer...* | `Ctrl+Alt+P` |
+| *Spell Check...*           | `F7`         |
+| *Statistics*               | `Ctrl+Alt+W` |
 
 ## PDF printer configuration
 
 Open `Tools → Configure PDF Printer...` (`Ctrl+Alt+P`) and select one of the three toggles:
-`CEF PDF Printer` (recommended), `Chromium`, or `Google Chrome`. Mark Office
-detects an installed executable across common distribution-specific names and
-saves the choice in `~/.config/mark_office/settings.json` as `pdf_printer` and
-`pdf_printer_command` (the detected executable name). Command presets for
-portrait/landscape are built into `mark_office/pdf_printer.py`; the configured
-command name is substituted at export time. If the selected program is missing,
-the dialog offers installation guidance or a choice of another printer.
+`CEF PDF Printer` (recommended), `Chromium`, or `Google Chrome`.
 
-For the recommended backend, install [`cef-pdf-printer`](https://github.com/nobus-1967/cef-pdf-printer)
-(`sudo make install` installs `/usr/local/bin/cef-pdf-printer` and `man cef-pdf-printer`).
-Its header/footer and A4 page layout are already configured for Mark Office;
-for Chromium / Google Chrome, headless `--print-to-pdf` is used without
-header/footer. If no printer is configured or installed, `Convert...` to PDF
-suggests installing one and configuring it via `Tools → Configure PDF Printer...`.
+- On every open, Mark Office detects installed executables (common distribution-specific names) and shows status for each option.
+- If `~/.config/mark_office/settings.json` has no PDF printer record (`pdf_printer` / `pdf_printer_command`), Mark Office auto-selects the first installed printer in that order and saves it immediately.
+- If no supported printer is installed, Mark Office shows a warning and does not write printer settings.
+- Unavailable printers are shown as not installed and their radio buttons are disabled. Select an installed printer and press `Save` to store it for `Convert...`; press `Cancel` to close without changes.
+- If you press `Save` for a printer that is no longer available, Mark Office shows a warning and keeps settings unchanged. If a saved printer/command becomes stale, Mark Office tries to re-detect an installed command for the same printer; if the printer is gone, export shows a `Configure PDF Printer...` hint.
+
+For the recommended backend, install [`cef-pdf-printer`](https://github.com/nobus-1967/cef-pdf-printer) (`sudo make install` installs `/usr/local/bin/cef-pdf-printer` and `man cef-pdf-printer`). Its header/footer and A4 page layout are already configured for Mark Office; for Chromium / Google Chrome, headless `--print-to-pdf` is used without header/footer. If no printer is configured or installed, `Convert...` to PDF suggests installing one and configuring it via `Tools → Configure PDF Printer...`.
 
 ## Cache and configuration
 

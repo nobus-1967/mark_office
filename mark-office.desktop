@@ -2,10 +2,10 @@
 Type=Application
 Name=Mark Office
 Comment=A local Markdown editor with a Google Docs-style interface
-Exec=mark-office
+Exec=mark-office %F
 Icon=mark-office
 Terminal=false
 Categories=TextEditor;Utility;
-MimeType=text/markdown;text/x-markdown;
+MimeType=text/markdown;text/x-markdown;text/plain;
 Keywords=markdown;text;editor;documents;
 StartupWMClass=mark_office

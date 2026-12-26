@@ -1,4 +1,4 @@
-"""Tests for Mark Office 1.1.0 (GTK4)."""
+"""Tests for Mark Office 1.1.1 (GTK4)."""
 
 import os
 import re
@@ -39,7 +39,9 @@ from mark_office.helpers import (
 from mark_office.pdf_printer import (
     PDF_PRINTER_CHOICES,
     _pdf_html_path,
+    detect_pdf_printers,
     find_pdf_printer,
+    first_installed_pdf_printer,
     load_pdf_printer,
     load_pdf_printer_command,
     md_to_pdf,
@@ -86,10 +88,10 @@ class TestAppMetadata(unittest.TestCase):
 
     def test_version(self):
         """VERSION matches the current release."""
-        self.assertEqual(VERSION, "1.1.0")
+        self.assertEqual(VERSION, "1.1.1")
 
     def test_release(self):
-        """RELEASE reports the bundled `1.1.0 (2026.12)` release."""
+        """RELEASE reports the bundled `2026.12` release."""
         self.assertEqual(RELEASE, "2026.12")
 
 
@@ -917,6 +919,34 @@ class TestPDFPrinterConfig(_IsolatedConfigMixin, unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "cef-pdf-printer"):
                 resolve_pdf_printer("cef-pdf-printer")
 
+    def test_resolve_repairs_stale_command_when_printer_still_installed(self):
+        """A stale saved command name is repaired by detecting an installed name."""
+        save_pdf_printer("chromium", "chromium-old-missing")
+        with (
+            unittest.mock.patch(
+                "mark_office.pdf_printer._is_executable", return_value=False
+            ),
+            unittest.mock.patch(
+                "mark_office.pdf_printer.find_pdf_printer",
+                return_value="chromium-browser",
+            ),
+        ):
+            self.assertEqual(resolve_pdf_printer(), ("chromium", "chromium-browser"))
+        self.assertEqual(load_pdf_printer_command(), "chromium-browser")
+
+    def test_resolve_errors_when_saved_printer_was_removed(self):
+        """A configured printer that is no longer installed gives an action hint."""
+        save_pdf_printer("chromium", "chromium")
+        with (
+            unittest.mock.patch(
+                "mark_office.pdf_printer._is_executable", return_value=False
+            ),
+            unittest.mock.patch(
+                "mark_office.pdf_printer.find_pdf_printer", return_value=None
+            ),self.assertRaisesRegex(RuntimeError, "Tools -> Configure PDF Printer")
+        ):
+            resolve_pdf_printer()
+
     def test_resolve_pdf_printer_returns_executable(self):
         """A configured and installed printer resolves to its executable."""
         save_pdf_printer("chromium", "chromium-browser")
@@ -978,6 +1008,37 @@ class TestPDFPrinterCommands(unittest.TestCase):
                     str(html),
                 ],
             )
+
+
+    def test_detect_and_first_installed(self):
+        """Detection returns all keys and picks first installed in menu order."""
+        with unittest.mock.patch(
+            "mark_office.pdf_printer.find_pdf_printer",
+            side_effect=lambda key: "/usr/bin/chromium" if key == "chromium" else None,
+        ):
+            detected = detect_pdf_printers()
+            self.assertEqual(
+                list(detected),
+                ["cef-pdf-printer", "chromium", "google-chrome"],
+            )
+            self.assertEqual(
+                first_installed_pdf_printer(detected),
+                ("chromium", "/usr/bin/chromium"),
+            )
+
+    def test_md_to_pdf_errors_for_removed_configured_printer(self):
+        """Bad/stale configured printer produces an actionable export error."""
+        save_pdf_printer("chromium", "chromium-missing")
+        with (
+            unittest.mock.patch(
+                "mark_office.pdf_printer._is_executable", return_value=False
+            ),
+            unittest.mock.patch(
+                "mark_office.pdf_printer.find_pdf_printer", return_value=None
+            ),self.assertRaisesRegex(RuntimeError, "Tools -> Configure PDF Printer")
+        ):
+            md_to_pdf("# Hello", "/tmp/out.pdf")
+
 
 
 class TestPDFConversion(_IsolatedConfigMixin, unittest.TestCase):

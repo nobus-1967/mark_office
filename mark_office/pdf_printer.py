@@ -98,6 +98,7 @@ PDF_PRINTER_CHOICES: tuple[tuple[str, str], ...] = tuple(
 
 
 def _preset(printer: str) -> dict[str, Any] | None:
+    """Return the configuration preset for *printer*, or ``None`` if unknown."""
     return PDF_PRINTER_PRESETS.get(printer)
 
 
@@ -158,6 +159,23 @@ def find_pdf_printer(printer: str) -> str | None:
         fallback = Path("/opt/cef-pdf-printer/cef-pdf-printer")
         if fallback.is_file() and os.access(fallback, os.X_OK):
             return str(fallback)
+    return None
+
+
+def detect_pdf_printers() -> dict[str, str | None]:
+    """Return installed executable commands for all printers in menu order."""
+    return {key: find_pdf_printer(key) for key, _title in PDF_PRINTER_CHOICES}
+
+
+def first_installed_pdf_printer(
+    detected: dict[str, str | None] | None = None,
+) -> tuple[str, str] | None:
+    """Return the first installed ``(printer, command)`` in menu order."""
+    available = detect_pdf_printers() if detected is None else detected
+    for key, _title in PDF_PRINTER_CHOICES:
+        command = available.get(key)
+        if command:
+            return key, command
     return None
 
 
