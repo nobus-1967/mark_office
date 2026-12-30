@@ -76,7 +76,7 @@ As in CommonMark, an underscore does not open or close emphasis inside a word, s
 | Markdown              | Output HTML                                                                              |
 | --------------------- | ---------------------------------------------------------------------------------------- |
 | `[text](url)`         | `<a href="url">text</a>`                                                                 |
-| `[text](url "Title")` | `<a href="url" title="Title">text</a>`                                                    |
+| `[text](url "Title")` | `<a href="url" title="Title">text</a>`                                                   |
 | `![alt](src)`         | `<figure><img src="src" alt="alt"></figure>`                                             |
 | `![alt](src "Title")` | `<figure><img src="src" alt="alt" title="Title"><figcaption>Title</figcaption></figure>` |
 

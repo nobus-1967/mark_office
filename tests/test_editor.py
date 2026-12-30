@@ -1,4 +1,4 @@
-"""Tests for Mark Office 1.1.1 (GTK4)."""
+"""Tests for Mark Office 1.1.2 (GTK4)."""
 
 import os
 import re
@@ -88,7 +88,7 @@ class TestAppMetadata(unittest.TestCase):
 
     def test_version(self):
         """VERSION matches the current release."""
-        self.assertEqual(VERSION, "1.1.1")
+        self.assertEqual(VERSION, "1.1.2")
 
     def test_release(self):
         """RELEASE reports the bundled `2026.12` release."""

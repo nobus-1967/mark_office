@@ -25,7 +25,6 @@ EDITOR_LEFT_MARGIN = 20
 LINE_NUMBER_LEFT_INSET = 4
 LINE_NUMBER_WIDTH_SAMPLE = " 999999"
 
-# Light border gray from the existing UI palette, softer than the near-black digits.
 _COLUMN_MARKER_COLOR = Gdk.RGBA()
 _COLUMN_MARKER_COLOR.parse(EDITOR_RULE)
 
@@ -143,8 +142,6 @@ class Editor(Gtk.Box):
         self._view = GtkSource.View.new_with_buffer(self._buffer)
         self._view.set_show_line_numbers(True)
         self._view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
-        # The fixed white page supplies the 20px frame; the view fills its
-        # interior, so text keeps that gap at every scroll position.
         self._view.set_left_margin(EDITOR_LEFT_MARGIN)
         self._view.set_right_margin(0)
         self._view.set_top_margin(0)
@@ -178,15 +175,11 @@ class Editor(Gtk.Box):
         self._scroll.set_policy(Gtk.PolicyType.EXTERNAL, Gtk.PolicyType.EXTERNAL)
         self._scroll.set_kinetic_scrolling(True)
 
-        # Fixed white page: its padding is the permanent text frame, while the
-        # scrolled window (and therefore the text) is inset inside it.
         self._page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self._page.add_css_class("mark-office-page")
         self._page.set_hexpand(True)
         self._page.set_vexpand(True)
 
-        # The marker overlays only the scroll area, i.e. the white page
-        # interior: it never crosses the margin frame or the gray page offset.
         self._scroll_overlay = Gtk.Overlay()
         self._scroll_overlay.set_child(self._scroll)
         self._scroll_overlay.set_hexpand(True)

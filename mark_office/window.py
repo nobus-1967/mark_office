@@ -16,7 +16,6 @@ from pathlib import Path
 
 import gi
 
-gi.require_version("Adw", "1")
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 gi.require_version("GtkSource", "5")
@@ -1023,8 +1022,8 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
         save_temp_md(text, self.current_file)
         return False
 
-    def _on_new(self) -> None:
-        """Clear the editor and reset to an empty untitled document."""
+    def _discard_current_document(self) -> None:
+        """Reset the editor to an empty untitled document without saving."""
         self._close_quick_view_windows()
         self._editor.clear()
         self.current_file = None
@@ -1034,8 +1033,42 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
         self._update_title()
         self._editor.focus()
 
+    def _on_new(self) -> None:
+        """Clear the editor and reset to an empty untitled document."""
+        self._confirm_discard_changes(self._discard_current_document)
+
+    def _confirm_discard_changes(self, on_continue) -> None:
+        """Ask to save unsaved changes before continuing a destructive action."""
+        if not self.is_modified:
+            on_continue()
+            return
+
+        dialog = Gtk.AlertDialog()
+        dialog.set_message("Save changes?")
+        dialog.set_detail("The current document has unsaved changes.")
+        dialog.set_buttons(["Cancel", "Discard", "Save"])
+        dialog.set_cancel_button(0)
+        dialog.set_default_button(2)
+
+        def on_response(alert, result) -> None:
+            """Continue, save-then-continue, or cancel based on the user's choice."""
+            try:
+                response = alert.choose_finish(result)
+            except GLib.Error:
+                return
+            if response == 1:
+                on_continue()
+            elif response == 2:
+                self._on_save(on_saved=on_continue)
+
+        dialog.choose(self, None, on_response)
+
     def _on_open(self) -> None:
         """Open a file-chooser dialog to load a Markdown file."""
+        self._confirm_discard_changes(self._show_open_dialog)
+
+    def _show_open_dialog(self) -> None:
+        """Show the Open file dialog after unsaved changes are handled."""
         dialog = Gtk.FileDialog()
         dialog.set_title("Open file")
         dialog.set_filters(_make_md_filters())
@@ -1048,6 +1081,10 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
         except GLib.Error:
             return
         self.load_file(Path(file.get_path()))
+
+    def open_path(self, path: Path) -> None:
+        """Open *path*, asking to save unsaved changes first when needed."""
+        self._confirm_discard_changes(lambda target=path: self.load_file(target))
 
     def load_file(self, path: Path) -> None:
         """Load *path* into the editor, cleaning up the previous file's temps."""
@@ -1112,14 +1149,18 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
         cleanup_temp_md(self.current_file.parent)
         show_message(self, "Reopen file", "File reopened!")
 
-    def _on_save(self) -> bool:
+    def _on_save(self, on_saved=None, on_cancel=None) -> bool:
         """Save to the current file, or fall back to Save As if untitled."""
         if self.current_file:
-            self._save_to(self.current_file)
-            return True
-        return self._on_save_as()
+            saved = self._save_to(self.current_file)
+            if saved and callable(on_saved):
+                on_saved()
+            elif not saved and callable(on_cancel):
+                on_cancel()
+            return saved
+        return self._on_save_as(on_saved=on_saved, on_cancel=on_cancel)
 
-    def _save_to(self, path: Path) -> None:
+    def _save_to(self, path: Path) -> bool:
         """Write the editor content to *path* and update modification state."""
         try:
             text = self._editor.get_text()
@@ -1132,11 +1173,14 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
             self._update_title()
         except Exception as exc:
             show_message(self, "Save file", str(exc), "error")
-            return
+            return False
         show_message(self, "Save file", "File saved!")
+        return True
 
-    def _on_save_as(self) -> bool:
+    def _on_save_as(self, on_saved=None, on_cancel=None) -> bool:
         """Open a file-chooser dialog to save under a new name."""
+        self._save_as_on_saved = on_saved
+        self._save_as_on_cancel = on_cancel
         dialog = Gtk.FileDialog()
         dialog.set_title("Save As")
         dialog.set_filters(_make_md_filters())
@@ -1148,14 +1192,24 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
 
     def _on_save_as_response(self, dialog, result) -> None:
         """Handle the result of the Save As file dialog."""
+        on_saved = getattr(self, "_save_as_on_saved", None)
+        on_cancel = getattr(self, "_save_as_on_cancel", None)
+        self._save_as_on_saved = None
+        self._save_as_on_cancel = None
         try:
             file = dialog.save_finish(result)
         except GLib.Error:
+            if callable(on_cancel):
+                on_cancel()
             return
         path = Path(file.get_path())
         if not path.suffix:
             path = path.with_suffix(".md")
-        self._save_to(path)
+        saved = self._save_to(path)
+        if saved and callable(on_saved):
+            on_saved()
+        elif not saved and callable(on_cancel):
+            on_cancel()
 
     def _on_print(self) -> None:
         """Render the document as styled HTML5 and open a print dialog."""
@@ -1307,7 +1361,6 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
 
         dialog = PDFPrinterDialog(configured, detected, self._save_selected_pdf_printer)
         if configured and not detected.get(configured):
-            # Preselect first installed option; Save is required to persist it.
             dialog._current = configured
             dialog.set_selected(first[0])
         self._pdf_printer_dialog = dialog
@@ -1377,6 +1430,10 @@ class MarkOfficeWindow(Gtk.ApplicationWindow):
 
     def _on_quit(self) -> None:
         """Clean up temp files and close the application window."""
+        self._confirm_discard_changes(self._force_close)
+
+    def _force_close(self) -> None:
+        """Close the window after unsaved changes have been handled."""
         self._on_close_request(None)
         self.close()
 

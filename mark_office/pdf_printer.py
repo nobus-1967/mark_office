@@ -30,7 +30,6 @@ PDF_PRINTER_PRESETS: dict[str, dict[str, Any]] = {
             "(`sudo make install` puts it in /usr/local/bin/cef-pdf-printer), "
             "then choose CEF PDF Printer again."
         ),
-        # CEF PDF Printer keeps its own Mark Office header/footer; only orientation.
         "command": {
             "portrait": ["{cmd}", "{html}", "{output}", "--portrait"],
             "landscape": ["{cmd}", "{html}", "{output}", "--landscape"],

@@ -4,7 +4,7 @@
 
 Based on [`Mark Editor`](https://github.com/nobus-1967/mark_editor).
 
-`Mark Office` version **1.1.1 (2026.12)** is a local Markdown editor built with `Python 3`, `GTK4`, `libadwaita`, `GtkSourceView 5` and `WebKitGTK 6`. It keeps documents as ordinary Markdown while providing a Google Docs-style document page, menu bar and toolbar, zoom, printing, statistics and local HTML5 / PDF / plain-text export.
+`Mark Office` version **1.1.2 (2026.12)** is a local Markdown editor built with `Python 3`, `GTK4`, `libadwaita`, `GtkSourceView 5` and `WebKitGTK 6`. It keeps documents as ordinary Markdown while providing a Google Docs-style document page, menu bar and toolbar, zoom, printing, statistics and local HTML5 / PDF / plain-text export.
 
 No cloud account, telemetry, or internet connection is required for local editing and conversion. The bundled `Full Markdown Functionality Reference` ([Markdown](./assets/docs/markdown-to-html5.md) or [PDF](./assets/docs/markdown-to-html5.pdf)) and `Keyboard Shortcuts Cheat Sheet` ([Markdown](./assets/docs/cheatsheet.md) or [PDF](./assets/docs/cheatsheet.pdf)) are available locally. `Help → Markdown Guide` opens the external [`Markdown Guide`](https://www.markdownguide.org/) resource in the default browser.
 
@@ -113,9 +113,9 @@ python3 build_appimage.py
 
 Outputs are written to `dist/`:
 
-- `mark_office-1.1.1.tar.gz`
-- `mark_office-1.1.1-py3-none-any.whl`
-- `MarkOffice-1.1.1-x86_64.AppImage`
+- `mark_office-1.1.2.tar.gz`
+- `mark_office-1.1.2-py3-none-any.whl`
+- `MarkOffice-1.1.2-x86_64.AppImage`
 
 Building the AppImage uses the bundled `appimagetool` (or `appimagetool` on `PATH`) and requires the GTK4 / libadwaita / GtkSourceView / WebKitGTK runtime libraries. Run the AppImage with `--appimage-extract-and-run` when FUSE is unavailable.
 

@@ -237,7 +237,6 @@ def _strip_inline(text: str) -> str:
     text = _FOOTNOTE_REF_RE.sub(r"[\1]", text)
     text = _RUBY_RE.sub(r"\1(\2)", text)
 
-    # Preserve double angle brackets and protect entities/smileys from stripping.
     text = _DOUBLE_ANGLE_RE.sub(lambda m: protect_token(m.group(0)), text)
 
     def replace_entity(match: re.Match[str]) -> str:

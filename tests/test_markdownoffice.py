@@ -1831,5 +1831,158 @@ class GoogleDocsInterfaceTests(unittest.TestCase):
         self.assertIn("`Ctrl+\\`", readme)
 
 
+    def test_open_discard_save_cancel_and_external_open(self) -> None:
+        """Open/%F honor Save/Discard/Cancel before replacing dirty content."""
+        win = self._window()
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                target = Path(tmp) / "target.md"
+                target.write_text("opened")
+                existing = Path(tmp) / "existing.md"
+                existing.write_text("old")
+
+                def make_dialog(response):
+                    captured = {}
+
+                    class FakeDialog:
+                        def set_message(self, value):
+                            captured["message"] = value
+
+                        def set_detail(self, value):
+                            captured["detail"] = value
+
+                        def set_buttons(self, value):
+                            captured["buttons"] = value
+
+                        def set_cancel_button(self, value):
+                            captured["cancel"] = value
+
+                        def set_default_button(self, value):
+                            captured["default"] = value
+
+                        def choose(self, parent, cancellable, callback):
+                            captured["parent"] = parent
+                            callback(self, response)
+
+                        def choose_finish(self, result):
+                            return result
+
+                    return FakeDialog(), captured
+
+                # Discard -> open chooser shown.
+                win._editor.set_text("dirty")
+                win.is_modified = True
+                dialog, captured = make_dialog(1)
+                chooser = unittest.mock.MagicMock()
+                with (
+                    unittest.mock.patch(
+                        "mark_office.window.Gtk.AlertDialog", return_value=dialog
+                    ),
+                    unittest.mock.patch(
+                        "mark_office.window.Gtk.FileDialog", return_value=chooser
+                    ),
+                ):
+                    win._on_open()
+                self.assertEqual(captured["message"], "Save changes?")
+                self.assertEqual(captured["parent"], win)
+                chooser.open.assert_called_once()
+
+                # Cancel -> no chooser.
+                win._editor.set_text("dirty2")
+                win.is_modified = True
+                dialog, _ = make_dialog(0)
+                chooser = unittest.mock.MagicMock()
+                with (
+                    unittest.mock.patch(
+                        "mark_office.window.Gtk.AlertDialog", return_value=dialog
+                    ),
+                    unittest.mock.patch(
+                        "mark_office.window.Gtk.FileDialog", return_value=chooser
+                    ),
+                ):
+                    win._on_open()
+                chooser.open.assert_not_called()
+
+                # Save existing file, then continue opening target.
+                win.load_file(existing)
+                win._editor.set_text("changed")
+                win.is_modified = True
+                dialog, _ = make_dialog(2)
+                with unittest.mock.patch(
+                    "mark_office.window.Gtk.AlertDialog", return_value=dialog
+                ):
+                    win.open_path(target)
+                self.assertEqual(existing.read_text(encoding="utf-8"), "changed")
+                self.assertEqual(win._editor.get_text(), "opened")
+                self.assertEqual(win.current_file, target)
+
+                # External open path (%F) uses same guard.
+                win._editor.set_text("dirty3")
+                win.is_modified = True
+                dialog, _ = make_dialog(1)
+                with unittest.mock.patch(
+                    "mark_office.window.Gtk.AlertDialog", return_value=dialog
+                ):
+                    win.open_path(existing)
+                self.assertEqual(win.current_file, existing)
+                self.assertEqual(win._editor.get_text(), "changed")
+        finally:
+            win.close()
+
+    def test_open_save_as_cancel_keeps_current_document(self) -> None:
+        """Save from Open guard must not open target when Save As is canceled."""
+        win = self._window()
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                target = Path(tmp) / "target.md"
+                target.write_text("opened")
+                win._editor.set_text("unsaved draft")
+                win.is_modified = True
+                win.current_file = None
+
+                class FakeDialog:
+                    def set_message(self, value):
+                        pass
+
+                    def set_detail(self, value):
+                        pass
+
+                    def set_buttons(self, value):
+                        pass
+
+                    def set_cancel_button(self, value):
+                        pass
+
+                    def set_default_button(self, value):
+                        pass
+
+                    def choose(self, _parent, _cancellable, callback):
+                        callback(self, 2)
+
+                    def choose_finish(self, result):
+                        return result
+
+                save_dialog = unittest.mock.MagicMock()
+                save_dialog.save.side_effect = lambda _p, _c, cb: cb(save_dialog, None)
+                save_dialog.save_finish.side_effect = GLib.Error()
+
+                with (
+                    unittest.mock.patch(
+                        "mark_office.window.Gtk.AlertDialog",
+                        return_value=FakeDialog(),
+                    ),
+                    unittest.mock.patch(
+                        "mark_office.window.Gtk.FileDialog",
+                        return_value=save_dialog,
+                    ),
+                ):
+                    win.open_path(target)
+
+                self.assertEqual(win._editor.get_text(), "unsaved draft")
+                self.assertIsNone(win.current_file)
+                self.assertTrue(win.is_modified)
+        finally:
+            win.close()
+
 if __name__ == "__main__":
     unittest.main()

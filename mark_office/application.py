@@ -83,7 +83,7 @@ class MarkOfficeApp(Gtk.Application):
             self._on_activate(self)
             window = self._window
         if window and files:
-            window.load_file(Path(files[0].get_path()))
+            window.open_path(Path(files[0].get_path()))
 
     def _add_action(self, name: str, callback) -> None:
         """Register a stateless ``Gio.SimpleAction`` on this application."""
